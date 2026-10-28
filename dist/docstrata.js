@@ -4,8 +4,8 @@
 import { readFileSync as readFileSync8 } from "node:fs";
 
 // src/commands.ts
-import { existsSync as existsSync7, mkdirSync as mkdirSync3, readFileSync as readFileSync6, renameSync, writeFileSync as writeFileSync4 } from "node:fs";
-import { basename as basename2, join as join7 } from "node:path";
+import { existsSync as existsSync8, mkdirSync as mkdirSync3, readFileSync as readFileSync6, renameSync, writeFileSync as writeFileSync4 } from "node:fs";
+import { basename as basename3, join as join8 } from "node:path";
 
 // src/check.ts
 import { existsSync as existsSync5, readdirSync as readdirSync3, readFileSync as readFileSync4 } from "node:fs";
@@ -808,6 +808,83 @@ function stateDir(root) {
   return dir;
 }
 
+// src/ledger.ts
+import { existsSync as existsSync7 } from "node:fs";
+import { basename as basename2, join as join7 } from "node:path";
+var NO_LEDGER = /* @__PURE__ */ new Set(["wiki.md", "repo-wiki.md", "INDEX.md"]);
+function needsLedger(file) {
+  return !NO_LEDGER.has(basename2(file));
+}
+function ledgerPath(file) {
+  return `docs/archive/${basename2(file).replace(/\.md$/, "")}.map.md`;
+}
+function units(text) {
+  const out = [];
+  let fence = false;
+  text.split("\n").forEach((l, i) => {
+    if (/^\s*(```|~~~)/.test(l)) fence = !fence;
+    if (fence) return;
+    const heading = /^#{1,6}\s/.test(l);
+    const item = /^([-*+]|\d+[.)])\s/.test(l) && !/^[-*+]\s+\*\*[^*]+\*\*\s*[：:]/.test(l);
+    if (heading || item) out.push({ line: i + 1, text: l.trim() });
+  });
+  if (out.length === 0 && text.trim()) out.push({ line: 1, text: text.trim().split("\n")[0] });
+  return out;
+}
+function renderLedger(file, text) {
+  const rows = units(text).map((u) => {
+    const s = u.text.replace(/→/g, "->");
+    return `- L${u.line} ${s.length > 60 ? `${s.slice(0, 60)}\u2026` : s} \u2192 `;
+  });
+  return [
+    `# \u8FC1\u79FB\u53F0\u8D26\uFF1A${file}`,
+    "",
+    `\u8FC1\u79FB\u65F6\u5728\u6BCF\u884C \u2192 \u4E4B\u540E\u586B\u8FD9\u4E2A\u5355\u5143\u7684\u53BB\u5411\u3002\`docstrata migrate --archive ${file}\` \u5F52\u6863\u524D\u9010\u884C\u6821\u9A8C\uFF0C\u6709\u672A\u586B\u6216\u65E0\u6548\u7684\u53BB\u5411\u5C31\u62D2\u7EDD\u5F52\u6863\u3002\u53BB\u5411\u5199\u6CD5\uFF1A`,
+    "",
+    "- \u6761\u76EE\u7F16\u53F7\u6216\u522B\u540D\uFF1A`ADR-0012`\u3001`GOTCHA-0003`\u3001`D12`\uFF0C\u591A\u4E2A\u7528\u9017\u53F7\u5206\u9694",
+    "- \u6587\u4EF6\u8DEF\u5F84\uFF1A`docs/prd.md`\uFF0C\u53EF\u5E26\u7AE0\u8282\uFF0C\u4F8B\u5982 `docs/prd.md#\u9700\u6C42`",
+    "- `\u5220\u9664\uFF1A<\u7406\u7531>`\uFF0C\u4F8B\u5982 `\u5220\u9664\uFF1A\u4EE3\u7801\u80FD\u63A8\u51FA`\u3001`\u5220\u9664\uFF1Agit \u53EF\u590D\u539F`",
+    "- `\u540C\u4E0A`\uFF1A\u4E0E\u4E0A\u4E00\u884C\u76F8\u540C",
+    "",
+    "\u5355\u5143\u662F\u6807\u9898\u548C\u9876\u5C42\u5217\u8868\u9879\u3002\u4EE5\u52A0\u7C97\u6807\u7B7E\u5F00\u5934\u7684\u5217\u8868\u9879\uFF08\u4F8B\u5982 `- **\u7406\u7531**\uFF1A`\uFF09\u7B97\u4F5C\u6240\u5728\u6807\u9898\u7684\u4E00\u90E8\u5206\u3002",
+    "",
+    "## \u5355\u5143",
+    "",
+    ...rows,
+    ""
+  ].join("\n");
+}
+function checkLedger(root, file, ledger, entries) {
+  const known = new Set(entries.flatMap((e) => [e.id, ...e.aliases.map((a) => a.toUpperCase())]));
+  const self = /* @__PURE__ */ new Set([file, `docs/archive/${basename2(file)}`]);
+  const result = { total: 0, unfilled: [], invalid: [] };
+  let prev = "";
+  for (const row of ledger.split("\n")) {
+    const m = row.match(/^\s*- L(\d+) [^→]*→(.*)$/);
+    if (!m) continue;
+    result.total++;
+    const at = `L${m[1]}`;
+    const raw = m[2].trim();
+    const dest = raw === "\u540C\u4E0A" ? prev : raw;
+    prev = dest;
+    if (!dest) {
+      result.unfilled.push(at);
+      continue;
+    }
+    if (dest.startsWith("\u5220\u9664")) {
+      if (!/^删除[：:]\s*\S/.test(dest)) result.invalid.push(`${at} \u5220\u9664\u6CA1\u5199\u7406\u7531`);
+      continue;
+    }
+    for (const token of dest.split(/[,，、]/).map((t) => t.replace(/`/g, "").trim()).filter(Boolean)) {
+      const path = token.split("#")[0];
+      if (known.has(token.toUpperCase())) continue;
+      if (self.has(path)) result.invalid.push(`${at} ${token}\uFF08\u53BB\u5411\u4E0D\u80FD\u662F\u88AB\u5F52\u6863\u7684\u6587\u4EF6\u672C\u8EAB\uFF09`);
+      else if (!path || !existsSync7(join7(root, path))) result.invalid.push(`${at} ${token}\uFF08\u4E0D\u662F\u73B0\u6709\u6761\u76EE\uFF0C\u4E5F\u4E0D\u662F\u73B0\u6709\u6587\u4EF6\uFF09`);
+    }
+  }
+  return result;
+}
+
 // src/commands.ts
 var UserError = class extends Error {
 };
@@ -873,8 +950,8 @@ function record(root, a) {
     ...verifiedFields(root, a.sources),
     created: today()
   };
-  mkdirSync3(join7(root, KIND_INFO[kind].dir), { recursive: true });
-  writeFileSync4(join7(root, file), renderNewEntry(data, title, body));
+  mkdirSync3(join8(root, KIND_INFO[kind].dir), { recursive: true });
+  writeFileSync4(join8(root, file), renderNewEntry(data, title, body));
   for (const e of replaced) updateFrontmatter(root, e, { status: "superseded", "superseded-by": id });
   for (const e of amended) updateFrontmatter(root, e, { "amended-by": [...e.amendedBy, id] });
   const lines = [`\u5DF2\u8BB0\u5F55 ${id}\uFF1A${file}`];
@@ -920,21 +997,21 @@ function index(root) {
 var LEGACY = [
   {
     file: "docs/requirements.md",
-    plan: '\u6BCF\u4E2A "### D<n>" \u51B3\u7B56 \u2192 record decision --alias D<n>\uFF08[\u8FC7\u671F] \u7684\u4E5F\u8FC1\u79FB\uFF0C\u518D\u7528 --supersedes \u63A5\u4E0A\u53D6\u4EE3\u5173\u7CFB\uFF09\uFF1BBackground / Goals / Non-goals \u2192 \u5E76\u5165 docs/prd.md\uFF1BConstraints \u6BCF\u6761 \u2192 record decision'
+    plan: '\u6BCF\u4E2A "### D<n>" \u51B3\u7B56 \u2192 record decision --alias D<n>\uFF08[\u8FC7\u671F] \u7684\u4E5F\u8FC1\u79FB\uFF0C\u518D\u7528 --supersedes \u63A5\u4E0A\u53D6\u4EE3\u5173\u7CFB\uFF09\uFF1BBackground / Goals / Non-goals \u2192 \u5E76\u5165 docs/prd.md\uFF1BR<n> \u9700\u6C42\u4E0E\u9A8C\u6536\u6807\u51C6 \u2192 docs/prd.md \u7684"\u9700\u6C42"\u8282\uFF0C\u4FDD\u7559\u7F16\u53F7\uFF1BConstraints \u6BCF\u6761 \u2192 record decision'
   },
   { file: "docs/dev.md", plan: '\u6BCF\u4E2A\u5751 \u2192 record gotcha\uFF08\u5E26 --sources\uFF09\uFF1B"\u5173\u952E\u5B9E\u73B0\u51B3\u7B56"\u7C7B \u2192 record decision\uFF1B\u4EE3\u7801\u80FD\u63A8\u51FA\u7684\u8BF4\u660E\u5220\u9664' },
   { file: "docs/wiki.md", plan: "\u4E0D\u8FC1\u79FB\uFF08\u4EE3\u7801\u80FD\u63A8\u51FA\uFF09\uFF0C\u76F4\u63A5\u5F52\u6863" },
   { file: "docs/repo-wiki.md", plan: "\u4E0D\u8FC1\u79FB\uFF08\u4EE3\u7801\u80FD\u63A8\u51FA\uFF09\uFF0C\u76F4\u63A5\u5F52\u6863" }
 ];
 function hasGeneratedRegion(root, file) {
-  return readFileSync6(join7(root, file), "utf8").includes("<!-- docstrata:begin");
+  return readFileSync6(join8(root, file), "utf8").includes("<!-- docstrata:begin");
 }
 function legacyFiles(root) {
   const items = [...LEGACY];
-  if (existsSync7(join7(root, INDEX_FILE)) && !hasGeneratedRegion(root, INDEX_FILE)) {
+  if (existsSync8(join8(root, INDEX_FILE)) && !hasGeneratedRegion(root, INDEX_FILE)) {
     items.push({ file: INDEX_FILE, plan: "\u65E7\u683C\u5F0F INDEX\uFF1A\u5F52\u6863\uFF0C\u7531 docstrata index \u91CD\u65B0\u751F\u6210" });
   }
-  return items.filter((i) => existsSync7(join7(root, i.file))).map((i) => ({ ...i, lines: readFileSync6(join7(root, i.file), "utf8").split("\n").length }));
+  return items.filter((i) => existsSync8(join8(root, i.file))).map((i) => ({ ...i, lines: readFileSync6(join8(root, i.file), "utf8").split("\n").length }));
 }
 function init(root) {
   const lines = [];
@@ -961,7 +1038,7 @@ function init(root) {
 function migratePlan(legacy) {
   return [
     ...legacy.map((i, n) => `${n + 1}. ${i.file}\uFF08${i.lines} \u884C\uFF09\uFF1A${i.plan}`),
-    "\u62C6\u5206\u65B9\u6CD5\u89C1 docstrata skill \u7684 references/migrate.md\u3002\u6BCF\u4E2A\u6587\u4EF6\u5904\u7406\u5B8C\u8FD0\u884C docstrata migrate --archive <\u6587\u4EF6>\uFF0C\u5168\u90E8\u5B8C\u6210\u540E\u8FD0\u884C docstrata check\u3002"
+    "\u62C6\u5206\u65B9\u6CD5\u89C1 docstrata skill \u7684 references/migrate.md\u3002\u6BCF\u4E2A\u8981\u62C6\u5206\u7684\u6587\u4EF6\u5148\u8FD0\u884C docstrata migrate --ledger <\u6587\u4EF6> \u751F\u6210\u53F0\u8D26\uFF0C\u62C6\u5206\u65F6\u9010\u884C\u586B\u53BB\u5411\uFF0C\u5904\u7406\u5B8C\u8FD0\u884C docstrata migrate --archive <\u6587\u4EF6>\uFF0C\u5168\u90E8\u5B8C\u6210\u540E\u8FD0\u884C docstrata check\u3002"
   ].join("\n");
 }
 function migrate(root, archive, force) {
@@ -975,45 +1052,81 @@ ${migratePlan(legacy)}`, code: 0 };
   const entries = loadEntries(root);
   const aliases = new Set(entries.flatMap((e) => e.aliases.map((a) => a.toUpperCase())));
   const checks = archive.map((file) => {
-    if (!existsSync7(join7(root, file))) throw new UserError(`\u6587\u4EF6\u4E0D\u5B58\u5728\uFF1A${file}`);
-    const ids = [...readFileSync6(join7(root, file), "utf8").matchAll(/^#{2,4}\s+(D\d+)\b/gm)].map((m) => m[1].toUpperCase());
+    if (!existsSync8(join8(root, file))) throw new UserError(`\u6587\u4EF6\u4E0D\u5B58\u5728\uFF1A${file}`);
+    const ids = [...readFileSync6(join8(root, file), "utf8").matchAll(/^#{2,4}\s+(D\d+)\b/gm)].map((m) => m[1].toUpperCase());
     const missing = [...new Set(ids)].filter((id) => !aliases.has(id));
     const refs = file === INDEX_FILE ? [] : referencesTo(root, file, archive);
     const refList = refs.slice(0, REF_LIST_MAX).map((r) => `  ${r.file}:${r.line}  ${r.text.slice(0, 80)}`);
     if (refs.length > REF_LIST_MAX) refList.push(`  \u53E6\u6709 ${refs.length - REF_LIST_MAX} \u5904`);
-    return { file, ids, missing, refs, refList };
+    return { file, ids, missing, refs, refList, ledger: ledgerProblems(root, file, entries) };
   });
   const problems = [];
-  for (const { file, missing, refs, refList } of checks) {
+  for (const { file, missing, refs, refList, ledger } of checks) {
+    problems.push(...ledger);
     if (missing.length) problems.push(`${file} \u91CC\u8FD9\u4E9B\u51B3\u7B56\u8FD8\u6CA1\u6709\u5BF9\u5E94\u6761\u76EE\uFF08\u6309\u522B\u540D\u5339\u914D\uFF09\uFF1A${missing.join("\u3001")}\u3002\u8865\u5F55\u540E\u518D\u5F52\u6863\u3002`);
     if (refs.length) {
       problems.push(
         `${file} \u5F52\u6863\u540E\uFF0C\u8FD9\u4E9B\u4F4D\u7F6E\u7684\u5F15\u7528\u4F1A\u5931\u6548\uFF1A`,
         ...refList,
-        `\u9010\u5904\u6539\u4E3A\u6307\u5411\u5BF9\u5E94\u6761\u76EE\uFF0C\u6216\u6307\u5411\u5F52\u6863\u8DEF\u5F84 docs/archive/${basename2(file)}\uFF0C\u518D\u5F52\u6863\u3002`
+        `\u9010\u5904\u6539\u4E3A\u6307\u5411\u5BF9\u5E94\u6761\u76EE\uFF0C\u6216\u6307\u5411\u5F52\u6863\u8DEF\u5F84 docs/archive/${basename3(file)}\uFF0C\u518D\u5F52\u6863\u3002`
       );
     }
   }
   if (problems.length && !force) throw new UserError([...problems, "\u786E\u8BA4\u4E0D\u5904\u7406\u65F6\u52A0 --force\u3002"].join("\n"));
   const lines = [];
-  for (const { file, ids, missing, refs, refList } of checks) {
-    mkdirSync3(join7(root, "docs/archive"), { recursive: true });
-    let target = `docs/archive/${basename2(file)}`;
-    if (existsSync7(join7(root, target))) target = target.replace(/\.md$/, `-${today()}.md`);
+  for (const { file, ids, missing, refs, refList, ledger } of checks) {
+    mkdirSync3(join8(root, "docs/archive"), { recursive: true });
+    let target = `docs/archive/${basename3(file)}`;
+    if (existsSync8(join8(root, target))) target = target.replace(/\.md$/, `-${today()}.md`);
     if (isGitRepo(root) && isTracked(root, file)) gitMove(root, file, target);
-    else renameSync(join7(root, file), join7(root, target));
+    else renameSync(join8(root, file), join8(root, target));
     const uniq = new Set(ids).size;
     const coverage = uniq ? `\uFF1BD \u7F16\u53F7\u5DF2\u8FC1\u79FB ${uniq - missing.length}/${uniq}` : "";
     lines.push(`\u5DF2\u5F52\u6863 ${file} \u2192 ${target}${coverage}${missing.length ? `\uFF08--force \u8DF3\u8FC7\uFF1A${missing.join("\u3001")}\uFF09` : ""}`);
+    if (ledger.length) lines.push("--force \u8DF3\u8FC7\u53F0\u8D26\u68C0\u67E5\uFF1A", ...ledger.map((s) => `  ${s}`));
+    else if (needsLedger(file)) lines.push(`\u53F0\u8D26 ${ledgerPath(file)} \u4FDD\u7559\uFF0C\u8BB0\u5F55\u6BCF\u4E2A\u5355\u5143\u7684\u53BB\u5411`);
     if (refs.length) lines.push(`--force \u8DF3\u8FC7 ${refs.length} \u5904\u5931\u6548\u5F15\u7528\uFF1A`, ...refList);
   }
   lines.push(...changedLine(rebuildIndexes(root, loadEntries(root))));
   return { out: lines.join("\n"), code: 0 };
 }
+function ledgerProblems(root, file, entries) {
+  if (!needsLedger(file)) return [];
+  const path = ledgerPath(file);
+  if (!existsSync8(join8(root, path))) return [`${file} \u6CA1\u6709\u8FC1\u79FB\u53F0\u8D26\uFF1A\u8FD0\u884C docstrata migrate --ledger ${file}\uFF0C\u62C6\u5206\u65F6\u9010\u884C\u586B\u53BB\u5411\u3002`];
+  const r = checkLedger(root, file, readFileSync6(join8(root, path), "utf8"), entries);
+  const out = [];
+  if (r.unfilled.length) {
+    const shown = r.unfilled.slice(0, REF_LIST_MAX).join("\u3001");
+    out.push(`${path} \u6709 ${r.unfilled.length}/${r.total} \u4E2A\u5355\u5143\u672A\u586B\u53BB\u5411\uFF1A${shown}${r.unfilled.length > REF_LIST_MAX ? "\u2026" : ""}`);
+  }
+  if (r.invalid.length) {
+    out.push(`${path} \u6709 ${r.invalid.length} \u4E2A\u65E0\u6548\u53BB\u5411\uFF1A`, ...r.invalid.slice(0, REF_LIST_MAX).map((s) => `  ${s}`));
+  }
+  return out;
+}
+function migrateLedger(root, files) {
+  if (!isInitialized(root)) throw new UserError("\u5148\u8FD0\u884C docstrata init");
+  if (files.length === 0) throw new UserError("\u7528\u6CD5\uFF1Adocstrata migrate --ledger <\u6587\u4EF6>...");
+  for (const file of files) if (!existsSync8(join8(root, file))) throw new UserError(`\u6587\u4EF6\u4E0D\u5B58\u5728\uFF1A${file}`);
+  const lines = [];
+  for (const file of files) {
+    const path = ledgerPath(file);
+    if (!needsLedger(file)) lines.push(`${file} \u4E0D\u8FC1\u79FB\u5185\u5BB9\uFF0C\u76F4\u63A5 --archive\uFF0C\u4E0D\u9700\u8981\u53F0\u8D26\u3002`);
+    else if (existsSync8(join8(root, path))) lines.push(`\u53F0\u8D26\u5DF2\u5B58\u5728\uFF0C\u672A\u8986\u76D6\uFF1A${path}`);
+    else {
+      const text = readFileSync6(join8(root, file), "utf8");
+      mkdirSync3(join8(root, "docs/archive"), { recursive: true });
+      writeFileSync4(join8(root, path), renderLedger(file, text));
+      lines.push(`\u5DF2\u751F\u6210\u53F0\u8D26 ${path}\uFF08${units(text).length} \u4E2A\u5355\u5143\uFF09\u3002\u62C6\u5206\u65F6\u9010\u884C\u586B\u53BB\u5411\uFF0C\u586B\u5B8C\u518D --archive\u3002`);
+    }
+  }
+  return { out: lines.join("\n"), code: 0 };
+}
 
 // src/hooks.ts
-import { existsSync as existsSync8, readFileSync as readFileSync7, writeFileSync as writeFileSync5 } from "node:fs";
-import { join as join8 } from "node:path";
+import { existsSync as existsSync9, readFileSync as readFileSync7, writeFileSync as writeFileSync5 } from "node:fs";
+import { join as join9 } from "node:path";
 var INJECT_MAX = 9e3;
 var RULE = [
   "\u89C4\u5219\uFF1A\u7528\u6237\u62CD\u677F\u4E00\u4E2A\u53D6\u820D\u3001\u6216\u4F60\u8E29\u5230\u4E00\u4E2A\u4EE3\u7801\u91CC\u770B\u4E0D\u51FA\u6765\u7684\u5751\u65F6\uFF0C\u5F53\u573A\u8FD0\u884C",
@@ -1026,10 +1139,10 @@ function projectRoot(input) {
   return isInitialized(root) ? root : null;
 }
 function statePath(root, sessionId) {
-  return join8(stateDir(root), `${sessionId.replace(/[^A-Za-z0-9_-]/g, "_") || "unknown"}.json`);
+  return join9(stateDir(root), `${sessionId.replace(/[^A-Za-z0-9_-]/g, "_") || "unknown"}.json`);
 }
 function loadState(file) {
-  if (!existsSync8(file)) return null;
+  if (!existsSync9(file)) return null;
   try {
     return JSON.parse(readFileSync7(file, "utf8"));
   } catch {
@@ -1060,7 +1173,7 @@ function asksForDecision(text) {
 }
 function readTranscript(transcriptPath) {
   const summary = { humans: 0, decisionMoment: false };
-  if (!transcriptPath || !existsSync8(transcriptPath)) return summary;
+  if (!transcriptPath || !existsSync9(transcriptPath)) return summary;
   let reply = "";
   let prevReply = "";
   let askedTool = false;
@@ -1175,7 +1288,8 @@ agent \u65E5\u5E38\uFF1A
   init                     \u521D\u59CB\u5316\uFF0C\u68C0\u6D4B\u65E7 context
   check [--json]           \u6821\u9A8C\u6761\u76EE\u3001\u8FC7\u671F\u68C0\u6D4B\u3001\u5199\u4F5C lint\uFF0C\u5E76\u91CD\u5EFA\u7D22\u5F15
   index                    \u91CD\u5EFA docs/INDEX.md \u4E0E\u6761\u76EE\u76EE\u5F55 README
-  migrate [--archive <\u6587\u4EF6>...] [--force]   \u65E7 context \u8FC1\u79FB\u8BA1\u5212 / \u5F52\u6863\u5DF2\u8FC1\u79FB\u6587\u4EF6
+  migrate [--ledger <\u6587\u4EF6>...] [--archive <\u6587\u4EF6>...] [--force]
+                           \u65E7 context \u8FC1\u79FB\u8BA1\u5212 / \u751F\u6210\u8FC1\u79FB\u53F0\u8D26 / \u6821\u9A8C\u53F0\u8D26\u540E\u5F52\u6863
 
 hooks \u8C03\u7528\uFF1A
   hook session-start|stop  \u8BFB Claude Code hook \u7684 stdin JSON
@@ -1265,6 +1379,7 @@ function main(argv) {
     case "init":
       return init(root);
     case "migrate":
+      if (args.flags.has("ledger")) return migrateLedger(root, list(args, "ledger").concat(rest));
       return migrate(root, list(args, "archive").concat(args.flags.has("archive") ? rest : []), args.flags.has("force"));
     default:
       throw new UserError(`\u672A\u77E5\u547D\u4EE4\uFF1A${cmd}

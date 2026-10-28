@@ -119,7 +119,7 @@ Occasionally, by hand:
 | Command | Purpose |
 |---|---|
 | `docstrata check` | Validate entries, list stale and unverified entries, writing hints |
-| `docstrata migrate` | Migration plan and archiving for legacy docstrata docs (requirements.md, dev.md, …) |
+| `docstrata migrate` | Migration plan, migration ledger, and archiving for legacy docstrata docs (requirements.md, dev.md, …) |
 | `docstrata index` | Rebuild indexes (record / verify / check do this automatically) |
 
 Configuration lives in `.docstrata/config.json`: `stopHook` is `block` (default), `report` (notify you only), or `off`.

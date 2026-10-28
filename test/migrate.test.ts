@@ -39,11 +39,52 @@ test('migrate --archive：有 D 编号未迁移时拒绝归档，补齐后用 gi
   assert.ok(existsSync(join(repo.root, 'docs/requirements.md')));
 
   repo.record('decision', '用 B', '理由。', '--alias', 'D2');
+  repo.run(['migrate', '--ledger', 'docs/requirements.md']);
+  const map = 'docs/archive/requirements.map.md';
+  repo.write(map, repo.read(map).replace(/→ $/gm, '→ 删除：标题').replace(/(D1 — 用 A.*→).*/, '$1 D1').replace(/(D2 — 用 B.*→).*/, '$1 D2'));
   const ok = repo.run(['migrate', '--archive', 'docs/requirements.md']);
   assert.equal(ok.code, 0, ok.stderr);
   assert.match(ok.stdout, /D 编号已迁移 2\/2/);
   assert.ok(existsSync(join(repo.root, 'docs/archive/requirements.md')));
   assert.match(repo.git('status', '--short'), /R {2}docs\/requirements\.md -> docs\/archive\/requirements\.md/);
+});
+
+test('migrate 台账：逐个标题与顶层列表项登记去向，未填、无效去向拒绝归档', () => {
+  const repo = new Repo();
+  repo.write('docs/prd.md', '# PRD\n\n## 需求\n');
+  repo.write('docs/wiki.md', '# Wiki\n');
+  repo.record('decision', '用 A', '理由。', '--alias', 'D1');
+  repo.write(
+    'docs/dev.md',
+    '# Dev\n\n## 坑\n\n- 重推不刷新。\n  - 子项。\n- **原因**：缓存。\n- 端口冲突。\n\n```\n- 代码里的列表\n```\n\n## 需求\n\n1. R1 支持中文。\n',
+  );
+  assert.match(repo.run(['migrate', '--archive', 'docs/dev.md']).stderr, /没有迁移台账.*migrate --ledger docs\/dev\.md/);
+
+  const g = repo.run(['migrate', '--ledger', 'docs/dev.md', 'docs/wiki.md']);
+  assert.match(g.stdout, /docs\/archive\/dev\.map\.md（6 个单元）/);
+  assert.match(g.stdout, /wiki\.md 不迁移内容/);
+  const map = 'docs/archive/dev.map.md';
+  const rows = repo.read(map).split('\n').filter((l) => /^- L\d+/.test(l));
+  assert.deepEqual(rows.map((l) => l.match(/^- L(\d+)/)![1]), ['1', '3', '5', '8', '14', '16']);
+
+  const fill = (dests: string[]) => {
+    let i = 0;
+    repo.write(map, repo.read(map).replace(/→ $/gm, () => `→ ${dests[i++]}`));
+  };
+  fill(['删除：标题', '同上', 'GOTCHA-0099', '', '删除', 'docs/dev.md']);
+  const r = repo.run(['migrate', '--archive', 'docs/dev.md']);
+  assert.equal(r.code, 2);
+  assert.match(r.stderr, /1\/6 个单元未填去向：L8/);
+  assert.match(r.stderr, /L5 GOTCHA-0099（不是现有条目/);
+  assert.match(r.stderr, /L14 删除没写理由/);
+  assert.match(r.stderr, /L16 docs\/dev\.md（去向不能是被归档的文件本身）/);
+  assert.doesNotMatch(r.stderr, /L1 |L3 /);
+
+  assert.match(repo.run(['migrate', '--ledger', 'docs/dev.md']).stdout, /台账已存在，未覆盖/);
+  repo.write(map, repo.read(map).replace(/(L\d+ .*→).*/g, '$1 D1, docs/prd.md#需求'));
+  const ok = repo.run(['migrate', '--archive', 'docs/dev.md', 'docs/wiki.md']);
+  assert.equal(ok.code, 0, ok.stderr);
+  assert.match(ok.stdout, /台账 docs\/archive\/dev\.map\.md 保留/);
 });
 
 test('migrate --archive --force 跳过覆盖检查并在输出中列出', () => {

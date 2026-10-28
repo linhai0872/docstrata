@@ -2,8 +2,8 @@
 status: accepted
 aliases: [D35]
 sources: [src/commands.ts, test/migrate.test.ts]
-sources-hash: 25a741b361e5
-verified-at: 169a79c
+sources-hash: dd229c8a9e49
+verified-at: 3f302e4
 created: 2026-10-28
 ---
 

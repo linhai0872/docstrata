@@ -18,6 +18,7 @@ import {
 import type { FmData } from './frontmatter.ts';
 import { gitMove, headCommit, isGitRepo, isTracked, matchFiles, sourcesHash } from './git.ts';
 import { INDEX_FILE, rebuildIndexes } from './index-gen.ts';
+import { checkLedger, ledgerPath, needsLedger, renderLedger, units } from './ledger.ts';
 import { lintProse } from './lint.ts';
 import { referencesTo } from './refs.ts';
 
@@ -162,7 +163,7 @@ export function index(root: string): Output {
 const LEGACY: { file: string; plan: string }[] = [
   {
     file: 'docs/requirements.md',
-    plan: '每个 "### D<n>" 决策 → record decision --alias D<n>（[过期] 的也迁移，再用 --supersedes 接上取代关系）；Background / Goals / Non-goals → 并入 docs/prd.md；Constraints 每条 → record decision',
+    plan: '每个 "### D<n>" 决策 → record decision --alias D<n>（[过期] 的也迁移，再用 --supersedes 接上取代关系）；Background / Goals / Non-goals → 并入 docs/prd.md；R<n> 需求与验收标准 → docs/prd.md 的"需求"节，保留编号；Constraints 每条 → record decision',
   },
   { file: 'docs/dev.md', plan: '每个坑 → record gotcha（带 --sources）；"关键实现决策"类 → record decision；代码能推出的说明删除' },
   { file: 'docs/wiki.md', plan: '不迁移（代码能推出），直接归档' },
@@ -209,7 +210,7 @@ export function init(root: string): Output {
 function migratePlan(legacy: { file: string; plan: string; lines: number }[]): string {
   return [
     ...legacy.map((i, n) => `${n + 1}. ${i.file}（${i.lines} 行）：${i.plan}`),
-    '拆分方法见 docstrata skill 的 references/migrate.md。每个文件处理完运行 docstrata migrate --archive <文件>，全部完成后运行 docstrata check。',
+    '拆分方法见 docstrata skill 的 references/migrate.md。每个要拆分的文件先运行 docstrata migrate --ledger <文件> 生成台账，拆分时逐行填去向，处理完运行 docstrata migrate --archive <文件>，全部完成后运行 docstrata check。',
   ].join('\n');
 }
 
@@ -232,10 +233,11 @@ export function migrate(root: string, archive: string[], force: boolean): Output
     const refs = file === INDEX_FILE ? [] : referencesTo(root, file, archive);
     const refList = refs.slice(0, REF_LIST_MAX).map((r) => `  ${r.file}:${r.line}  ${r.text.slice(0, 80)}`);
     if (refs.length > REF_LIST_MAX) refList.push(`  另有 ${refs.length - REF_LIST_MAX} 处`);
-    return { file, ids, missing, refs, refList };
+    return { file, ids, missing, refs, refList, ledger: ledgerProblems(root, file, entries) };
   });
   const problems: string[] = [];
-  for (const { file, missing, refs, refList } of checks) {
+  for (const { file, missing, refs, refList, ledger } of checks) {
+    problems.push(...ledger);
     if (missing.length) problems.push(`${file} 里这些决策还没有对应条目（按别名匹配）：${missing.join('、')}。补录后再归档。`);
     if (refs.length) {
       problems.push(
@@ -248,7 +250,7 @@ export function migrate(root: string, archive: string[], force: boolean): Output
   if (problems.length && !force) throw new UserError([...problems, '确认不处理时加 --force。'].join('\n'));
 
   const lines: string[] = [];
-  for (const { file, ids, missing, refs, refList } of checks) {
+  for (const { file, ids, missing, refs, refList, ledger } of checks) {
     mkdirSync(join(root, 'docs/archive'), { recursive: true });
     let target = `docs/archive/${basename(file)}`;
     if (existsSync(join(root, target))) target = target.replace(/\.md$/, `-${today()}.md`);
@@ -257,8 +259,45 @@ export function migrate(root: string, archive: string[], force: boolean): Output
     const uniq = new Set(ids).size;
     const coverage = uniq ? `；D 编号已迁移 ${uniq - missing.length}/${uniq}` : '';
     lines.push(`已归档 ${file} → ${target}${coverage}${missing.length ? `（--force 跳过：${missing.join('、')}）` : ''}`);
+    if (ledger.length) lines.push('--force 跳过台账检查：', ...ledger.map((s) => `  ${s}`));
+    else if (needsLedger(file)) lines.push(`台账 ${ledgerPath(file)} 保留，记录每个单元的去向`);
     if (refs.length) lines.push(`--force 跳过 ${refs.length} 处失效引用：`, ...refList);
   }
   lines.push(...changedLine(rebuildIndexes(root, loadEntries(root))));
+  return { out: lines.join('\n'), code: 0 };
+}
+
+function ledgerProblems(root: string, file: string, entries: Entry[]): string[] {
+  if (!needsLedger(file)) return [];
+  const path = ledgerPath(file);
+  if (!existsSync(join(root, path))) return [`${file} 没有迁移台账：运行 docstrata migrate --ledger ${file}，拆分时逐行填去向。`];
+  const r = checkLedger(root, file, readFileSync(join(root, path), 'utf8'), entries);
+  const out: string[] = [];
+  if (r.unfilled.length) {
+    const shown = r.unfilled.slice(0, REF_LIST_MAX).join('、');
+    out.push(`${path} 有 ${r.unfilled.length}/${r.total} 个单元未填去向：${shown}${r.unfilled.length > REF_LIST_MAX ? '…' : ''}`);
+  }
+  if (r.invalid.length) {
+    out.push(`${path} 有 ${r.invalid.length} 个无效去向：`, ...r.invalid.slice(0, REF_LIST_MAX).map((s) => `  ${s}`));
+  }
+  return out;
+}
+
+export function migrateLedger(root: string, files: string[]): Output {
+  if (!isInitialized(root)) throw new UserError('先运行 docstrata init');
+  if (files.length === 0) throw new UserError('用法：docstrata migrate --ledger <文件>...');
+  for (const file of files) if (!existsSync(join(root, file))) throw new UserError(`文件不存在：${file}`);
+  const lines: string[] = [];
+  for (const file of files) {
+    const path = ledgerPath(file);
+    if (!needsLedger(file)) lines.push(`${file} 不迁移内容，直接 --archive，不需要台账。`);
+    else if (existsSync(join(root, path))) lines.push(`台账已存在，未覆盖：${path}`);
+    else {
+      const text = readFileSync(join(root, file), 'utf8');
+      mkdirSync(join(root, 'docs/archive'), { recursive: true });
+      writeFileSync(join(root, path), renderLedger(file, text));
+      lines.push(`已生成台账 ${path}（${units(text).length} 个单元）。拆分时逐行填去向，填完再 --archive。`);
+    }
+  }
   return { out: lines.join('\n'), code: 0 };
 }

@@ -4,7 +4,7 @@
 
 <!-- docstrata:begin 以下由 docstrata index 生成，手改会被覆盖 -->
 
-有效 28 条，共 52 条。
+有效 29 条，共 53 条。
 
 - [ADR-0001](0001-一个-skill-承载多个子命令-共享同一套生成逻辑.md) 一个 skill 承载多个子命令，共享同一套生成逻辑 · superseded · → ADR-0027 · 别名 D1
 - [ADR-0002](0002-层间有依赖顺序-每层可独立触发.md) 层间有依赖顺序，每层可独立触发 · deprecated · 别名 D2
@@ -58,5 +58,6 @@
 - [ADR-0050](0050-决策当场记录-record-注入规则-拍板时刻提醒.md) 决策当场记录：record + 注入规则 + 拍板时刻提醒 · accepted · `src/hooks.ts` +2
 - [ADR-0051](0051-部分推翻用-amends-指向旧条目-旧条目保持有效-正文不改.md) 部分推翻用 amends 指向旧条目，旧条目保持有效、正文不改 · proposed · `src/entries.ts` +3
 - [ADR-0052](0052-index-全列决策标题-踩坑按代码位置列编号.md) INDEX 全列决策标题，踩坑按代码位置列编号 · proposed · `src/index-gen.ts`
+- [ADR-0053](0053-迁移用台账逐单元登记去向-归档前由-cli-校验.md) 迁移用台账逐单元登记去向，归档前由 CLI 校验 · proposed · `src/ledger.ts` +1
 
 <!-- docstrata:end -->

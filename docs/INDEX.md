@@ -4,7 +4,7 @@
 
 <!-- docstrata:begin 以下由 docstrata index 生成，手改会被覆盖 -->
 
-## 决策 · adr/（有效 28，共 52）
+## 决策 · adr/（有效 29，共 53）
 
 - [ADR-0003](adr/0003-grill-触发条件-缺口驱动.md) grill 触发条件：缺口驱动 · 部分修订：ADR-0022
 - [ADR-0004](adr/0004-grill-动态提问-契约维度稳定-问题临场算.md) grill 动态提问：契约维度稳定，问题临场算 · 部分修订：ADR-0013
@@ -34,6 +34,7 @@
 - [ADR-0050](adr/0050-决策当场记录-record-注入规则-拍板时刻提醒.md) 决策当场记录：record + 注入规则 + 拍板时刻提醒
 - [ADR-0051](adr/0051-部分推翻用-amends-指向旧条目-旧条目保持有效-正文不改.md) 部分推翻用 amends 指向旧条目，旧条目保持有效、正文不改
 - [ADR-0052](adr/0052-index-全列决策标题-踩坑按代码位置列编号.md) INDEX 全列决策标题，踩坑按代码位置列编号
+- [ADR-0053](adr/0053-迁移用台账逐单元登记去向-归档前由-cli-校验.md) 迁移用台账逐单元登记去向，归档前由 CLI 校验
 - 已取代或废弃的 24 条见 [adr/README.md](adr/README.md)
 
 ## 踩坑 · gotchas/（有效 7，共 8）
@@ -54,12 +55,13 @@
 - `src/`
   - `check.ts`：ADR-0051
   - `cli.ts`：ADR-0036
-  - `commands.ts`：ADR-0035、ADR-0050、ADR-0051
+  - `commands.ts`：ADR-0035、ADR-0050、ADR-0051、ADR-0053
   - `config.ts`：ADR-0049
   - `entries.ts`：ADR-0029、ADR-0051
   - `frontmatter.ts`：ADR-0029
   - `hooks.ts`：ADR-0032、ADR-0049、ADR-0050
   - `index-gen.ts`：ADR-0029、ADR-0051、ADR-0052
+  - `ledger.ts`：ADR-0053
   - `lint.ts`：ADR-0048、GOTCHA-0008
 - `test/migrate.test.ts`：ADR-0035
 

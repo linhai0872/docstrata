@@ -1,8 +1,8 @@
 ---
 status: proposed
 sources: [src/entries.ts, src/check.ts, src/index-gen.ts, src/commands.ts]
-sources-hash: cffc5f5adeee
-verified-at: d8cafd4
+sources-hash: 78f41abe2b8a
+verified-at: 3f302e4
 created: 2026-10-28
 ---
 

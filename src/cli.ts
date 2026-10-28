@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import { check, index, init, migrate, record, UserError, verify, type Output } from './commands.ts';
+import { check, index, init, migrate, migrateLedger, record, UserError, verify, type Output } from './commands.ts';
 import { repoRoot } from './git.ts';
 import { sessionStart, stop, type HookInput } from './hooks.ts';
 
@@ -15,7 +15,8 @@ agent 日常：
   init                     初始化，检测旧 context
   check [--json]           校验条目、过期检测、写作 lint，并重建索引
   index                    重建 docs/INDEX.md 与条目目录 README
-  migrate [--archive <文件>...] [--force]   旧 context 迁移计划 / 归档已迁移文件
+  migrate [--ledger <文件>...] [--archive <文件>...] [--force]
+                           旧 context 迁移计划 / 生成迁移台账 / 校验台账后归档
 
 hooks 调用：
   hook session-start|stop  读 Claude Code hook 的 stdin JSON
@@ -117,6 +118,7 @@ function main(argv: string[]): Output | null {
     case 'init':
       return init(root);
     case 'migrate':
+      if (args.flags.has('ledger')) return migrateLedger(root, list(args, 'ledger').concat(rest));
       return migrate(root, list(args, 'archive').concat(args.flags.has('archive') ? rest : []), args.flags.has('force'));
     default:
       throw new UserError(`未知命令：${cmd}\n\n${HELP}`);

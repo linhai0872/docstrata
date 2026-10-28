@@ -2,8 +2,8 @@
 status: accepted
 supersedes: [ADR-0031]
 sources: [src/hooks.ts, src/commands.ts, hooks/hooks.json]
-sources-hash: 9b1c8ed35a0b
-verified-at: 169a79c
+sources-hash: ae3ac75501bf
+verified-at: 3f302e4
 created: 2026-10-28
 ---
 

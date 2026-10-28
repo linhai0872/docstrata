@@ -119,7 +119,7 @@ docstrata verify ADR-0007   # 复核过期条目后刷新核实记录
 | 命令 | 作用 |
 |---|---|
 | `docstrata check` | 校验条目、列出过期与未核实条目、写作提示 |
-| `docstrata migrate` | 旧版 docstrata 文档（requirements.md、dev.md 等）的迁移计划与归档 |
+| `docstrata migrate` | 旧版 docstrata 文档（requirements.md、dev.md 等）的迁移计划、迁移台账与归档 |
 | `docstrata index` | 重建索引（record / verify / check 会自动做） |
 
 配置在 `.docstrata/config.json`：`stopHook` 可设为 `block`（默认）、`report`（只提示你）或 `off`。
