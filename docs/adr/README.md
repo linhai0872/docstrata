@@ -57,7 +57,7 @@
 - [ADR-0049](0049-stop-hook-每轮触发-新过期条目拦一次-拍板未记录提醒一次.md) Stop hook 每轮触发：新过期条目拦一次，拍板未记录提醒一次 · accepted · `src/hooks.ts` +2
 - [ADR-0050](0050-决策当场记录-record-注入规则-拍板时刻提醒.md) 决策当场记录：record + 注入规则 + 拍板时刻提醒 · accepted · `src/hooks.ts` +2
 - [ADR-0051](0051-部分推翻用-amends-指向旧条目-旧条目保持有效-正文不改.md) 部分推翻用 amends 指向旧条目，旧条目保持有效、正文不改 · proposed · `src/entries.ts` +3
-- [ADR-0052](0052-index-全列决策标题-踩坑按代码位置列编号.md) INDEX 全列决策标题，踩坑按代码位置列编号 · proposed · `src/index-gen.ts`
-- [ADR-0053](0053-迁移用台账逐单元登记去向-归档前由-cli-校验.md) 迁移用台账逐单元登记去向，归档前由 CLI 校验 · proposed · `src/ledger.ts` +1
+- [ADR-0052](0052-index-全列决策标题-踩坑按代码位置列编号.md) INDEX 全列决策标题，踩坑按代码位置列编号 · accepted · `src/index-gen.ts`
+- [ADR-0053](0053-迁移用台账逐单元登记去向-归档前由-cli-校验.md) 迁移用台账逐单元登记去向，归档前由 CLI 校验 · accepted · `src/ledger.ts` +1
 
 <!-- docstrata:end -->

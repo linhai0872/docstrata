@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 sources: [src/index-gen.ts]
 sources-hash: 7bf789ca6fd5
 verified-at: d8cafd4
@@ -7,6 +7,8 @@ created: 2026-10-28
 ---
 
 # INDEX 全列决策标题，踩坑按代码位置列编号
+
+INDEX 的作用是让 agent 快速检索，按分层加载设计（参照 OpenViking 的 L0/L1/L2）：INDEX 里的标题和代码位置是 L0，用来判断相关性；条目正文是 L1；sources 指向的代码和归档原文是 L2，需要时才读。
 
 INDEX 生成区分三节。决策节列出全部有效决策的标题。踩坑节只列没有 sources 的踩坑标题。"按代码位置"节按 sources 列出决策和踩坑的编号：同一目录有多个路径时，目录单列一行，文件名缩进列在下面。去掉每类最多 40 条的上限，条目行末不再显示首个 source。
 
