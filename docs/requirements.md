@@ -4,7 +4,7 @@
 >
 > 产品主张（要做成什么、roadmap）见 [docs/prd.md](prd.md)——本文件只记已发生的事实，前瞻愿望归 PRD。
 
-last-verified: 2026-08-07
+last-verified: 2026-10-28 | requirements.md 331 行
 
 ## Background
 
@@ -241,9 +241,81 @@ audit 是生成流程末尾的诊断报告，不是独立命令。
 - **备选**：每次跑 `update` 时自动回收——否决。CONTEXT.md 变更频率高，每次都回收噪音大。compact 是低频的人工触发操作，适合做这种整理。
 - **后果**：compact.md 新增"CONTEXT.md 回收"章节。CONTEXT.md 继续由 Matt skills 维护，docstrata 只读取不写入。
 
+### D26 — 核心收敛到"决策 + 踩坑"，按"代码能否推出"裁层
+
+- **决策**：docstrata 的核心价值收敛到代码推不出来的两类 context：决策（含被否方案）与踩坑。各层去留：决策、踩坑为核心；prd、knowledge 保留为可选层；**删除 wiki 层**；repo-wiki 改为 CLI 生成的薄索引（目录/模块/入口，不由模型写散文）；INDEX 改为 CLI 生成。
+- **背景**：作者长期使用发现 wiki 对 coding agent 无可见正向作用。ETH 研究（arXiv:2602.11988）实测：仓库概览类 context 文件不提升成功率、成本 +20%，有害性来自与已有信息冗余；WikiBench 显示 wiki 只在"与源码同用"时作为索引起点有效，单独使用明显更差。
+- **备选**：维持 7 层只提升质量——否决，补不上"agent 用不上"的根因。repo-wiki 一并删除——否决，CLI 零成本生成的索引仍有"起点"价值。
+- **后果**：D20 的 repo-wiki 生成方式（脚本 + LLM 补语义）[过期]；wiki 相关的 D13 后果段（wiki 引用 prd）随 wiki 删除失效。给人看的全景交给可视化（D34）。
+
+### D27 — 形态：确定性 CLI 内核 + 薄 skill + Claude Code plugin
+
+- **决策**：用 CLI 承担一切可机械判定的工作（扫描、校验、过期检测、INDEX/索引生成、状态管理）；skill 只保留需要模型判断的部分（grill、裁决、写条目正文）；Claude Code 端用 plugin 打包 hooks 与 skill。封装程度要高，agent 需要手动执行的步骤越少越好。CLI 用 TypeScript/Node，npm 分发，代码解析用 tree-sitter。
+- **背景**：纯 skill 依赖模型自觉执行流程，项目越大越漏步骤。业界共识（OpenAI harness engineering、Anthropic "a real guardrail needs to be deterministic"、Blueprint First arXiv:2508.02721）是流程与校验交给确定性代码，模型只做稀疏判断。
+- **备选**：纯 skill 写更细的规则——否决，解决不了漏步骤。openwiki 式完整 MCP 运行时——否决，工程量过大。Python/Go 实现——选 TS：Claude Code 环境必有 Node，与 plugin/Agent SDK 同生态。
+- **后果**：D1（一个 skill 承载全部子命令）与 D23（质量只靠写作规范约束）[过期]。每条强制机制需注明它防的是哪种失误，模型变强后可删（Anthropic 2026-07 删除 Claude Code 80% 系统提示无损）。
+
+### D28 — 平台：Claude Code 优先，CLI 保持平台无关
+
+- **决策**：hooks 与可视化先只做 Claude Code；CLI 内核不绑平台，后续为 Codex/Cursor 等补适配层。
+- **背景**：hooks/plugin 能力 Claude Code 最成熟，作者主力使用 Claude Code；作者预计后续需要多平台。
+- **后果**：Constraints 中"跨 agent 平台同等可用"降级为"基础能力（CLI + skill）跨平台，增强能力 Claude Code 先行"。
+
+### D29 — 存储：条目化 + frontmatter，层文件改为生成的索引
+
+- **决策**：决策与踩坑一条一个文件，frontmatter 记录 id、status、supersedes、sources（对应代码路径）、verified-at（核实时的 commit）。`requirements.md` / `dev.md` 改为 CLI 生成的索引（一条一行），agent 先读索引再按需打开条目。
+- **背景**：实测项目里 dev.md 629 行、requirements.md 526 行；整文件存储导致只能靠 compact 收缩、无法按条判定过期/取代、agent 一读就是全文。
+- **备选**：保持一层一个大文件只加文件级 frontmatter——否决。
+- **后果**：D6 目录结构与 D7 逐 section diff 的增量更新方式 [过期]；`last-verified` 日期改由 `verified-at` commit 承担，过期检测由代码判定（STALE arXiv:2605.06527：模型自判记忆失效的准确率上限约 55%）。
+
+### D30 — 与 Matt skills 共享存储：决策写 `docs/adr/`，术语归 `GLOSSARY.md`
+
+- **决策**：决策条目写入 Matt 的 `docs/adr/NNNN-slug.md`，格式兼容 Matt（正文可短至一段），docstrata 只在 frontmatter 追加可选字段；`docstrata record` 的记录门槛比 Matt 宽（用户拍板的取舍都记），Matt 的 domain-modeling 照常写更严门槛的 ADR，两者共存。术语归 Matt 的 `GLOSSARY.md`。旧 D 编号在迁移时作为别名保留。
+- **背景**：Matt skills 改版后 `CONTEXT.md` 更名 `GLOSSARY.md`，决策写 `docs/adr/`，工程 skills 开工前会读二者。docstrata 若另建决策目录会与 ADR 重复记录。
+- **备选**：各管各的、CLI 统一索引——否决，双写。docstrata 收编 ADR——否决，与 Matt 抢写入口。
+- **后果**：D25（compact 时回收 CONTEXT.md）[过期]；D15 编号格式由 `D1` 过渡到 ADR 的 `0001`，handle 以别名延续。
+
+### D31 — 决策当场记录，不限 grill 形式
+
+- **决策**：三层机制：① `docstrata record` 一步写入条目（模板、自动编号、校验）；② 会话开始注入一行规则——用户拍板即 record，docstrata 自己的 grill 每轮结束自动写入；③ 会话结束兜底：CLI 先做廉价过滤（本次有实质性用户回复），再由当前会话模型自查是否有已确认未记录的决策或踩坑，有则拦一次要求补录或声明无需记。
+- **背景**：开发中的决策多发生在 Matt 的 grilling、grill-me、grill-with-docs 或自由对话里，不在 docstrata 自己的 grill 中。会话结束时回忆受长上下文稀释影响，当场记录更可靠。
+- **备选**：只在会话结束时从会话日志统一提取——否决，日志过长且无法回头问用户。
+- **后果**：兜底判断交给当前会话模型而非格式匹配，以覆盖任意形式的拍板。
+
+### D32 — 执行分工与自动化程度
+
+- **决策**：能机械判定的交给 CLI；需要对话上下文的（记决策、记踩坑）由当前会话完成，hook 负责督促与验收；无需对话上下文的重活（compact、audit）交给 subagent。hooks 默认开启：会话开始注入 INDEX、记录 context 读写；会话结束触发硬性规则时拦一次（可配置关闭），其余只报告；compact 仍手动。
+- **背景**：subagent 不能向用户提问，且 Anthropic 2026-10 建议能并回主循环的不拆 subagent；拦截是保证流程不被跳过的最低成本手段。
+- **后果**：prd 原则"手动 > 自动"改写为"确定性优先、郑重操作手动"。D24 的 `update` 由 `check` 取代 [过期]。
+
+### D33 — 临时文档生命周期：三类管理
+
+- **决策**：① 正式条目由 CLI 管理；② 草稿（方案、调研、测试记录）统一放 `.scratch/<主题>/`（gitignore），用 `docstrata promote` 把结论晋升为正式条目（新建 / 佐证 / 细化 / 纠正四种动作），草稿随后删除；③ 长期非条目文件（ADR 以外的契约、runbook、原始资料、评测数据）须登记类型，登记后自动进 INDEX，未登记的由 CLI 列出；同主题多版本必须标明当前版；数据类不做过期检查。已堆积的文件用 `docstrata triage` 清理（CLI 列信号，模型给建议，用户批量确认）。
+- **背景**：盘点 6 个真实项目，层外文档约 250 个：`.scratch/` 已自然成为草稿区；`docs/` 下子目录未进 INDEX、对 agent 隐身；同主题多版本无标记是最大风险。Matt 的 spec 设计为用完即删，阿里 ReMe 用"目录即生命周期"实现草稿升格。
+- **后果**：compact 的职责收窄为合并重复或过时条目。
+
+### D34 — 可视化：静态 HTML，两个视图
+
+- **决策**：`docstrata view` 生成本地静态 HTML。会话视图：本次读了 / 改了哪些 context，以及应读未读（改动代码命中某条目的 sources 但未读）。项目全景：所有 context 的类型、状态、过期、未登记、膨胀。数据来自 hooks 记录（`.docstrata/trace/`，gitignore）与条目 frontmatter。
+- **背景**：人没有精力逐份审阅分层文档；Cursor 社区高频需求"agent 读了哪些 context"官方未解决；ContextBench（arXiv:2602.05892）显示检索到不等于用到，值得度量。
+- **备选**：实时 Web 服务——延后；只做终端报告——否决。
+
+### D35 — 老内容转换为 docstrata 格式，不做长期多格式适配
+
+- **决策**：`init` 扫描现有 context 文件，少量（默认 ≤5 个文件且 ≤300 行，可配置）自动转换并给出变更摘要，原文件移入 `docs/archive/`；规模较大时列清单，由用户手动 `docstrata migrate`（模型辅助拆分、CLI 校验），先在一个项目试点。
+- **背景**：作者希望工具放进任何已有 context 的项目都能开始管理，但倾向转换到统一格式，而非长期兼容各种外部格式。
+- **备选**：适配层（识别器 + 外置登记表 + 大文件按标题当条目、分级接入）——否决，复杂度高且偏离"统一格式发挥效果"。
+- **后果**：新条目一律用 docstrata 格式（决策格式本身兼容 Matt ADR，见 D30）。
+
+### D36 — 命令集收敛
+
+- **决策**：agent 日常只用 `record`、`promote`，其余由 hooks 调用；用户偶尔手动用 `init`、`check`、`compact`、`triage`、`view`、`migrate`。删除 `all` 与各层生成子命令（prd、knowledge 由 skill 引导生成）。
+- **背景**：agent 可见入口越少越不易漏步骤（作者要求高封装）。
+- **后果**：D1、D24 的子命令列表 [过期]。分期见 prd Roadmap。
+
 ## Constraints
 
-交付形态：Claude Code Skill（开放标准，跨 agent 平台可用）。CLI 留待后续。
+交付形态：Claude Code Skill（开放标准，跨 agent 平台可用）。CLI 留待后续。[过期] 见 D27、D28。
 
 Agent 友好文档规范（来自调研）：渐进式披露、小文档、每节带摘要、上下文自包含、Markdown 优先、避免大表格改用多级列表、文档带 last-verified 时间戳。
 
@@ -256,3 +328,4 @@ Agent 友好文档规范（来自调研）：渐进式披露、小文档、每�
 - 2026-06-24 D19：skill 更名为 docstrata，命令 `/docstrata`，目录 `skill/docstrata/`
 - 2026-08-07 v2 落地：追加 D20（repo-wiki 层）、D21（INDEX context not control）、D22（frontier 轮次）、D23（删除 eval）；D3 更新 frontier 默认；D6 目录结构加 repo-wiki.md；CoALA 映射表四层→五层
 - 2026-08-07 v2 补充：追加 D24（update 子命令）、D25（CONTEXT.md 回收）；D1 子命令列表更新
+- 2026-10-28 v3 方向 grill：追加 D26–D36（核心收敛决策+踩坑、CLI 内核 + plugin、条目化存储、与 Matt 共享 ADR/GLOSSARY、当场记录、hooks 自动化、临时文档生命周期、可视化、转换而非适配、命令收敛）；取代关系：D1、D6、D7、D20 生成方式、D23、D24、D25 [过期]，Constraints 交付形态 [过期]

@@ -8,6 +8,9 @@ __pycache__/
 .agents/
 skills-lock.json
 
+# 草稿区（D33）
+.scratch/
+
 # scan intermediate artifacts
 docs/.repo-wiki-scan.json
 
