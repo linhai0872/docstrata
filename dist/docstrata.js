@@ -401,7 +401,7 @@ function readIndex(root) {
 var LABELS = /* @__PURE__ */ new Set(["\u63A8\u65AD", "\u672A\u786E\u8BA4", "\u8FC7\u671F"]);
 var LEGACY_LABELS = { \u5F85\u786E\u8BA4: "\u672A\u786E\u8BA4" };
 var LABEL_RE = /\[([\u4e00-\u9fff]{2,5})(?:[:：][^\]]*)?\](?![([])/g;
-var OPEN_LIST_RE = /、[^。；;\n]{0,40}?(等等|之类|等)(?=[。；;，,）)]|\s|$)/;
+var OPEN_LIST_RE = /、[^。；;\n]{0,40}?(等等|之类|(?<![幂平相对同均高初中上])等)(?=[。；;，,）)]|$)/;
 var HEDGE_RE = /可能|大概|也许|似乎|或许|应该是|估计/;
 var VAGUE_VERB_RE = /(进行|加以|予以)(?=[\u4e00-\u9fff])/;
 var SENTENCE_MAX = 90;
@@ -522,7 +522,7 @@ function runCheck(root, entries, inGit) {
     }
     const text = readFileSync3(join4(root, e.file), "utf8");
     const offset = text.split("\n").length - e.body.split("\n").length;
-    warnings.push(...lintProse(e.file, e.body.replace(/^\s*#\s+.*$/m, ""), { maxLines: MAX_LINES[e.kind], lineOffset: offset }));
+    warnings.push(...lintProse(e.file, e.body.replace(/^#\s+.*$/m, ""), { maxLines: MAX_LINES[e.kind], lineOffset: offset }));
   }
   for (const e of entries) {
     const seen = /* @__PURE__ */ new Set([e.id]);

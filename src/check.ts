@@ -60,7 +60,7 @@ export function runCheck(root: string, entries: Entry[], inGit: boolean): CheckR
     }
     const text = readFileSync(join(root, e.file), 'utf8');
     const offset = text.split('\n').length - e.body.split('\n').length;
-    warnings.push(...lintProse(e.file, e.body.replace(/^\s*#\s+.*$/m, ''), { maxLines: MAX_LINES[e.kind], lineOffset: offset }));
+    warnings.push(...lintProse(e.file, e.body.replace(/^#\s+.*$/m, ''), { maxLines: MAX_LINES[e.kind], lineOffset: offset }));
   }
 
   for (const e of entries) {

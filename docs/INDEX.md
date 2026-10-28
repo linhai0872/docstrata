@@ -34,7 +34,7 @@
 - [ADR-0049](adr/0049-stop-hook-每轮触发-新过期条目各提醒一次-漏记自查每-4-轮一次.md) Stop hook 每轮触发：新过期条目各提醒一次，漏记自查每 4 轮一次 · `src/hooks.ts` +1
 - 已取代或废弃的 23 条见 [adr/README.md](adr/README.md)
 
-## 踩坑 · gotchas/（有效 6，共 7）
+## 踩坑 · gotchas/（有效 7，共 8）
 
 - [GOTCHA-0001](gotchas/0001-completeness-contract-三列模型实测有效-勿改机制.md) completeness contract 三列模型实测有效，勿改机制
 - [GOTCHA-0002](gotchas/0002-信息充分的项目整层跳过-grill-全维度-medium-直接生成.md) 信息充分的项目整层跳过 grill：全维度 ≥medium 直接生成
@@ -42,6 +42,7 @@
 - [GOTCHA-0004](gotchas/0004-信息质量问题统一走-source-criticism-四准则-别逐个打补丁.md) 信息质量问题统一走 source-criticism 四准则，别逐个打补丁
 - [GOTCHA-0005](gotchas/0005-拿框架术语贴标签前回原文核对-coala-working-memory-概念误用.md) 拿框架术语贴标签前回原文核对：CoALA Working Memory 概念误用
 - [GOTCHA-0006](gotchas/0006-index-md-与-agents-md-的边界-两种信息类型不混写.md) INDEX.md 与 AGENTS.md 的边界：两种信息类型不混写
+- [GOTCHA-0008](gotchas/0008-开放列举-lint-的-等-会命中-幂等-相等-这类词.md) 开放列举 lint 的“等”会命中“幂等”“相等”这类词 · `src/lint.ts`
 - 已取代或废弃的 1 条见 [gotchas/README.md](gotchas/README.md)
 
 ## 其他文档

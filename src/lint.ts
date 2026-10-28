@@ -12,7 +12,8 @@ export interface Issue {
 const LABELS = new Set(['推断', '未确认', '过期']);
 const LEGACY_LABELS: Record<string, string> = { 待确认: '未确认' };
 const LABEL_RE = /\[([\u4e00-\u9fff]{2,5})(?:[:：][^\]]*)?\](?![([])/g;
-const OPEN_LIST_RE = /、[^。；;\n]{0,40}?(等等|之类|等)(?=[。；;，,）)]|\s|$)/;
+// "等"只在紧跟标点或行尾时算开放列举；排除"幂等""相等"这类词。
+const OPEN_LIST_RE = /、[^。；;\n]{0,40}?(等等|之类|(?<![幂平相对同均高初中上])等)(?=[。；;，,）)]|$)/;
 const HEDGE_RE = /可能|大概|也许|似乎|或许|应该是|估计/;
 const VAGUE_VERB_RE = /(进行|加以|予以)(?=[\u4e00-\u9fff])/;
 const SENTENCE_MAX = 90;
