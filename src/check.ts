@@ -4,6 +4,7 @@ import { ACTIVE_STATUSES, STATUSES, type Entry } from './entries.ts';
 import { matchFiles } from './git.ts';
 import { compactIndex, INDEX_FILE } from './index-gen.ts';
 import { lintProse, type Issue } from './lint.ts';
+import { brokenLinks } from './refs.ts';
 import { freshnessMap, type Freshness } from './stale.ts';
 
 // 条目正文行数上限：决策兼容 Matt ADR 的"一段话"风格，踩坑只写现象、原因、做法。
@@ -85,6 +86,12 @@ export function runCheck(root: string, entries: Entry[], inGit: boolean): CheckR
     }
   }
 
+  if (inGit) {
+    for (const r of brokenLinks(root)) {
+      warnings.push({ level: 'warning', file: r.file, line: r.line, rule: 'broken-link', message: `链接指向不存在的文件：${r.text}` });
+    }
+  }
+
   return { entries, freshness: freshnessMap(root, entries, inGit), errors, warnings };
 }
 
@@ -117,7 +124,9 @@ export function formatReport(r: CheckReport, inGit: boolean): string {
   section('未核实 — 有 sources 但没有核实记录，复核后运行 docstrata verify <id>', pick('unverified').map(entryLine));
   const noSources = pick('no-sources');
   if (noSources.length) lines.push('', `无 sources，不参与过期检测（${noSources.length}）：${noSources.map((e) => e.id).join('、')}`);
-  section('写作提示', r.warnings.map((i) => `${loc(i)}  [${i.rule}] ${i.message}`));
+  const broken = r.warnings.filter((i) => i.rule === 'broken-link');
+  section('断链 — 改为指向现有文件；旧文档已归档的指向 docs/archive/ 下的同名文件', broken.map((i) => `${loc(i)}  ${i.message}`));
+  section('写作提示', r.warnings.filter((i) => i.rule !== 'broken-link').map((i) => `${loc(i)}  [${i.rule}] ${i.message}`));
   if (r.errors.length === 0 && r.warnings.length === 0 && pick('stale').length === 0) lines.push('', '没有问题。');
   return lines.join('\n');
 }

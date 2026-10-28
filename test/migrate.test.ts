@@ -54,6 +54,54 @@ test('migrate --archive --force 跳过覆盖检查并在输出中列出', () => 
   assert.match(r.stdout, /--force 跳过：D1、D2/);
 });
 
+test('migrate --archive：仓库里还有引用旧文件的地方时拒绝归档并列出位置', () => {
+  const repo = new Repo();
+  repo.write('docs/dev.md', '# Dev\n\n- 坑。\n');
+  repo.write('tests/test_docs.py', 'text = (REPO / "docs" / "dev.md").read_text()\n');
+  repo.write('deploy/RUNBOOK.md', '说明。\n见 [dev](../docs/dev.md#坑)。\n');
+  repo.write('docs/guide/a.md', '细节见 dev.md。\n');
+  repo.write('docs/guide/b.md', '[归档](../archive/dev.md)、mis-api-dev.md、[别的](dev2.md)\n');
+  const r = repo.run(['migrate', '--archive', 'docs/dev.md']);
+  assert.equal(r.code, 2);
+  assert.match(r.stderr, /tests\/test_docs\.py:1/);
+  assert.match(r.stderr, /deploy\/RUNBOOK\.md:2/);
+  assert.match(r.stderr, /docs\/guide\/a\.md:1/);
+  assert.doesNotMatch(r.stderr, /b\.md/);
+  assert.ok(existsSync(join(repo.root, 'docs/dev.md')));
+});
+
+test('migrate --archive：指向同名其他文件的引用不算；--force 跳过并列出', () => {
+  const repo = new Repo();
+  repo.write('docs/dev.md', '# Dev\n');
+  repo.write('web/dev.md', 'web 的说明。\n');
+  repo.write('web/README.md', '[说明](dev.md)；另见 dev.md。\n');
+  repo.write('src/a.py', 'open("docs/dev.md")\n');
+  const r = repo.run(['migrate', '--archive', 'docs/dev.md']);
+  assert.equal(r.code, 2);
+  assert.match(r.stderr, /src\/a\.py:1/);
+  assert.doesNotMatch(r.stderr, /web\/README/);
+  const f = repo.run(['migrate', '--archive', 'docs/dev.md', '--force']);
+  assert.equal(f.code, 0, f.stderr);
+  assert.match(f.stdout, /src\/a\.py:1/);
+});
+
+test('check 报告仓库 Markdown 里指向不存在文件的链接', () => {
+  const repo = new Repo();
+  repo.write('docs/prd.md', '# PRD\n');
+  repo.write(
+    'docs/guide.md',
+    ['[有效](prd.md) [外链](https://x.dev/a.md) [锚点](#top)', '[断链](old/dev.md#坑)', '```', '[代码块](nope.md)', '```', '`[行内](nope.md)`'].join('\n'),
+  );
+  repo.write('deploy/RUNBOOK.md', '![图](img/missing.png)\n');
+  repo.write('docs/archive/old.md', '[归档里的不管](gone.md)\n');
+  repo.write('.gitignore', 'docs/raw/samples/\n');
+  repo.write('docs/raw/index.md', '原始样本见 [samples](samples/)，本机才有。\n');
+  const out = repo.run(['check']).stdout;
+  assert.match(out, /docs\/guide\.md:2 .*old\/dev\.md/);
+  assert.match(out, /deploy\/RUNBOOK\.md:1 .*img\/missing\.png/);
+  assert.doesNotMatch(out, /nope\.md|gone\.md|x\.dev|#top|samples/);
+});
+
 test('旧格式 INDEX 被识别为待迁移；归档后重新生成', () => {
   const repo = new Repo({ init: false });
   repo.write('docs/INDEX.md', '# INDEX\n\n手写导航。\n');

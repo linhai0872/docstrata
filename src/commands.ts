@@ -19,8 +19,12 @@ import type { FmData } from './frontmatter.ts';
 import { gitMove, headCommit, isGitRepo, isTracked, matchFiles, sourcesHash } from './git.ts';
 import { INDEX_FILE, rebuildIndexes } from './index-gen.ts';
 import { lintProse } from './lint.ts';
+import { referencesTo } from './refs.ts';
 
 export class UserError extends Error {}
+
+// 归档前列出的失效引用条数上限，其余只给计数。
+const REF_LIST_MAX = 30;
 
 export interface Output {
   out: string;
@@ -207,15 +211,33 @@ export function migrate(root: string, archive: string[], force: boolean): Output
   }
   const entries = loadEntries(root);
   const aliases = new Set(entries.flatMap((e) => e.aliases.map((a) => a.toUpperCase())));
-  const lines: string[] = [];
-  for (const file of archive) {
+  // 先检查全部文件、一次报全，再统一归档。
+  const checks = archive.map((file) => {
     if (!existsSync(join(root, file))) throw new UserError(`文件不存在：${file}`);
     // 有 D 编号的旧决策必须逐条迁移，防止拆分时漏条。
     const ids = [...readFileSync(join(root, file), 'utf8').matchAll(/^#{2,4}\s+(D\d+)\b/gm)].map((m) => m[1].toUpperCase());
     const missing = [...new Set(ids)].filter((id) => !aliases.has(id));
-    if (missing.length && !force) {
-      throw new UserError(`${file} 里这些决策还没有对应条目（按别名匹配）：${missing.join('、')}。补录后再归档；确认不迁移时加 --force`);
+    // 归档会让代码、测试、文档里对旧文件的引用失效；INDEX 会原地重新生成，不查。
+    const refs = file === INDEX_FILE ? [] : referencesTo(root, file, archive);
+    const refList = refs.slice(0, REF_LIST_MAX).map((r) => `  ${r.file}:${r.line}  ${r.text.slice(0, 80)}`);
+    if (refs.length > REF_LIST_MAX) refList.push(`  另有 ${refs.length - REF_LIST_MAX} 处`);
+    return { file, ids, missing, refs, refList };
+  });
+  const problems: string[] = [];
+  for (const { file, missing, refs, refList } of checks) {
+    if (missing.length) problems.push(`${file} 里这些决策还没有对应条目（按别名匹配）：${missing.join('、')}。补录后再归档。`);
+    if (refs.length) {
+      problems.push(
+        `${file} 归档后，这些位置的引用会失效：`,
+        ...refList,
+        `逐处改为指向对应条目，或指向归档路径 docs/archive/${basename(file)}，再归档。`,
+      );
     }
+  }
+  if (problems.length && !force) throw new UserError([...problems, '确认不处理时加 --force。'].join('\n'));
+
+  const lines: string[] = [];
+  for (const { file, ids, missing, refs, refList } of checks) {
     mkdirSync(join(root, 'docs/archive'), { recursive: true });
     let target = `docs/archive/${basename(file)}`;
     if (existsSync(join(root, target))) target = target.replace(/\.md$/, `-${today()}.md`);
@@ -224,6 +246,7 @@ export function migrate(root: string, archive: string[], force: boolean): Output
     const uniq = new Set(ids).size;
     const coverage = uniq ? `；D 编号已迁移 ${uniq - missing.length}/${uniq}` : '';
     lines.push(`已归档 ${file} → ${target}${coverage}${missing.length ? `（--force 跳过：${missing.join('、')}）` : ''}`);
+    if (refs.length) lines.push(`--force 跳过 ${refs.length} 处失效引用：`, ...refList);
   }
   lines.push(...changedLine(rebuildIndexes(root, loadEntries(root))));
   return { out: lines.join('\n'), code: 0 };
