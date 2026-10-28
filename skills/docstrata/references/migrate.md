@@ -1,0 +1,43 @@
+# 迁移旧 context
+
+把旧版 docstrata 的层文件（`requirements.md`、`dev.md`、`wiki.md`、`repo-wiki.md`、旧 `INDEX.md`）拆成条目。CLI 给出计划并校验，你负责拆分。
+
+## 流程
+
+1. 运行 `docstrata migrate` 查看逐文件计划（`init` 判定规模小时会直接给出）。规模大时，先向用户说明文件数和行数，用户确认后再动手。
+2. 一次处理一个文件：通读全文，按下文规则拆分，逐条 `docstrata record`，再运行 `docstrata migrate --archive <文件>`。归档会检查每个 `### Dn` 是否都有别名为 `Dn` 的条目，缺了会拒绝。
+3. 全部文件处理完，运行 `docstrata check` 并修掉错误，再做一次读者测试（见 [writing.md](writing.md)）。
+4. 向用户汇报：每个文件拆成了哪些条目，丢弃了哪些内容、为什么。
+
+## 拆分规则
+
+### requirements.md
+
+- 每个 `### Dn` 拆成一条 decision，加 `--alias Dn`。标题写决策结论。正文保留结论、理由、被否方案，"背景"压成一句理由。
+- 按编号顺序迁移。Dm 推翻了 Dn 时，迁移 Dm 加 `--supersedes Dn`。被推翻的 Dn 也要迁移，保留别名与历史。
+- Dn 只有一部分被推翻时，照常迁移 Dn，在被推翻的那句后标 `[过期] 见 ADR-xxxx`。
+- Background、Goals、Non-goals 并入 `docs/prd.md` 对应章节。prd 已有同义内容时丢弃。
+- Constraints 每条拆成一条 decision。
+- 变更记录丢弃，git 能复原。
+
+### dev.md
+
+- 踩坑、实践结论拆成 gotcha，`--sources` 指向相关代码。
+- 关键实现决策拆成 decision。已否定的方案写进相关决策的正文；没有相关决策时单独成条。
+- 需求到实现的映射、延伸知识：代码能推出的丢弃；外部系统的非显然行为拆成 gotcha。
+- 现状快照、进度、待办丢弃。
+
+### 其他文件
+
+- `wiki.md`、`repo-wiki.md`：内容代码能推出，不迁移，直接 `--archive`。
+- 旧 `INDEX.md`：直接 `--archive`，CLI 会重新生成。旧文件里 CLI 推不出的阅读顺序说明，移到新 INDEX 生成区之外。
+- `prd.md`、`knowledge/`：留在原位，它们不是条目。
+
+## sources 怎么填
+
+- 逐条判断这条结论约束哪些文件，找不到对应代码就不填。
+- 填 sources 会把条目标记为"已按当前代码核实"。所以先确认结论与当前代码一致再填；不一致的，问用户，或者迁移后用新条目 supersede。
+
+## 编号
+
+旧 D 编号作为别名保留：commit 和对话里出现的 "D12" 仍可用 `docstrata verify D12` 定位到条目。新编号接在 `docs/adr/` 现有最大编号之后。

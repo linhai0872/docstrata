@@ -1,0 +1,10 @@
+{
+  "name": "docstrata",
+  "version": "3.0.0-alpha.1",
+  "description": "项目级 context 管理：决策与踩坑当场记录成条目，hooks 注入 INDEX、检测过期、督促补录。",
+  "author": {
+    "name": "linhai0872"
+  },
+  "repository": "https://github.com/linhai0872/docstrata",
+  "license": "MIT"
+}

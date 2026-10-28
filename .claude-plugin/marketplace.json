@@ -1,0 +1,14 @@
+{
+  "name": "docstrata",
+  "owner": {
+    "name": "linhai0872"
+  },
+  "description": "docstrata：coding agent 的项目级 context 管理工具。",
+  "plugins": [
+    {
+      "name": "docstrata",
+      "source": "./",
+      "description": "项目级 context 管理：决策与踩坑当场记录成条目，hooks 注入 INDEX、检测过期、督促补录。"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Repo } from './helpers.ts';
+
+function rules(repo: Repo): string[] {
+  return JSON.parse(repo.run(['check', '--json']).stdout).warnings.map((w: any) => w.rule);
+}
+
+test('写作 lint：非标准标注、旧标注、开放列举、模糊词、虚化动词', () => {
+  const repo = new Repo();
+  const r = repo.record(
+    'decision',
+    'A',
+    [
+      '结论 [实测]。',
+      '还没定 [待确认]。',
+      '支持 MySQL、Postgres 等。',
+      '这样可能更快。',
+      '对接口进行优化。',
+    ].join('\n'),
+  );
+  assert.match(r.stdout, /写作提示/);
+  const found = rules(repo);
+  for (const rule of ['label', 'open-list', 'hedge', 'vague-verb']) assert.ok(found.includes(rule), `缺少 ${rule}：${found}`);
+  assert.equal(found.filter((x) => x === 'label').length, 2);
+});
+
+test('写作 lint：合规写法不报', () => {
+  const repo = new Repo();
+  repo.record(
+    'decision',
+    'A',
+    [
+      '选 Postgres [推断]：负载可能翻倍 [推断]。',
+      '旧接口 [过期] 见 ADR-0002。',
+      '[链接文字](https://example.com) 与 `代码里的 进行处理 等`。',
+      '```',
+      '代码块里 可能、等等 都不查',
+      '```',
+    ].join('\n'),
+  );
+  assert.deepEqual(rules(repo), []);
+});
+
+test('写作 lint：正文超长给出 length 提示', () => {
+  const repo = new Repo();
+  repo.record('gotcha', 'G', Array.from({ length: 35 }, (_, i) => `第 ${i} 行。`).join('\n'));
+  assert.ok(rules(repo).includes('length'));
+});

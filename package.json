@@ -1,0 +1,31 @@
+{
+  "name": "docstrata",
+  "version": "3.0.0-alpha.1",
+  "description": "Project-level context manager for coding agents: decisions and gotchas as entries, kept fresh by deterministic checks.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "docstrata": "dist/docstrata.js"
+  },
+  "files": [
+    "dist/",
+    "skills/"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "esbuild src/cli.ts --bundle --platform=node --target=node18 --format=esm --outfile=dist/docstrata.js",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/linhai0872/docstrata.git"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

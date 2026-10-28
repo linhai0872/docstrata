@@ -1,0 +1,3 @@
+#!/bin/sh
+# Claude Code 把插件的 bin/ 加进 Bash 工具的 PATH；hooks 用绝对路径调用本文件。
+exec node "$(dirname "$0")/../dist/docstrata.js" "$@"

@@ -1,0 +1,163 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { isInitialized, loadConfig, stateDir } from './config.ts';
+import { loadEntries, type Entry } from './entries.ts';
+import { headCommit, isGitRepo, repoRoot } from './git.ts';
+import { readIndex } from './index-gen.ts';
+import { freshnessMap, idsWith } from './stale.ts';
+
+// Claude Code hook 的 stdin 字段（只列用到的）。
+export interface HookInput {
+  session_id?: string;
+  transcript_path?: string;
+  cwd?: string;
+  source?: string;
+  stop_hook_active?: boolean;
+  agent_id?: string;
+}
+
+interface SessionState {
+  startHead: string | null;
+  startStale: string[]; // 会话开始前就过期的条目，Stop 不为它们拦截
+  notified: string[]; // 已提醒过的过期条目，每条只提醒一次
+  entryIds: string[];
+  humanBaseline: number; // 上次新增条目或上次自查时的用户发言数
+}
+
+// SessionStart 输出上限 10,000 字符，留出余量。
+const INJECT_MAX = 9000;
+
+const RULE = [
+  '规则：用户拍板一个取舍、或你踩到一个代码里看不出来的坑时，当场运行',
+  '`docstrata record decision|gotcha --title "<标题>" --sources "<glob>"`，正文从 stdin 传入（写法见 docstrata skill）。',
+  '改动某条目 sources 覆盖的代码后复核该条目：仍成立运行 `docstrata verify <id>`；已不成立用 `record --supersedes <id>` 写新条目取代。',
+].join('\n');
+
+function projectRoot(input: HookInput): string | null {
+  const cwd = input.cwd || process.cwd();
+  const root = repoRoot(cwd) ?? cwd;
+  return isInitialized(root) ? root : null;
+}
+
+function statePath(root: string, sessionId: string): string {
+  return join(stateDir(root), `${sessionId.replace(/[^A-Za-z0-9_-]/g, '_') || 'unknown'}.json`);
+}
+
+function loadState(file: string): SessionState | null {
+  if (!existsSync(file)) return null;
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function saveState(file: string, state: SessionState): void {
+  writeFileSync(file, JSON.stringify(state, null, 2) + '\n');
+}
+
+// 用户真正说的话：排除工具结果、子代理通知、命令输出、压缩摘要。
+export function countHumanTurns(transcriptPath?: string): number {
+  if (!transcriptPath || !existsSync(transcriptPath)) return 0;
+  let n = 0;
+  for (const line of readFileSync(transcriptPath, 'utf8').split('\n')) {
+    if (!line.includes('"user"')) continue;
+    let o: any;
+    try {
+      o = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (o.type !== 'user' || o.isMeta || o.isCompactSummary || o.isSidechain) continue;
+    if (o.origin) {
+      if (o.origin.kind === 'human') n++;
+      continue;
+    }
+    const c = o.message?.content;
+    let text = '';
+    if (typeof c === 'string') text = c;
+    else if (Array.isArray(c) && !c.some((b: any) => b.type === 'tool_result')) {
+      text = c.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');
+    }
+    const t = text.trimStart();
+    if (t && !t.startsWith('<') && !t.startsWith('[Request interrupted')) n++;
+  }
+  return n;
+}
+
+function initialState(root: string, entries: Entry[], stale: string[], input: HookInput): SessionState {
+  return {
+    startHead: headCommit(root),
+    startStale: stale,
+    notified: [],
+    entryIds: entries.map((e) => e.id),
+    humanBaseline: countHumanTurns(input.transcript_path),
+  };
+}
+
+export function sessionStart(input: HookInput): string {
+  const root = projectRoot(input);
+  if (!root) return '';
+  const entries = loadEntries(root);
+  const inGit = isGitRepo(root);
+  const stale = idsWith(freshnessMap(root, entries, inGit), 'stale');
+  const file = statePath(root, input.session_id ?? 'unknown');
+  // resume / compact 沿用原会话状态，避免重复提醒。
+  if (!loadState(file)) saveState(file, initialState(root, entries, stale, input));
+
+  const parts = ['[docstrata] 本项目用 docstrata 管理决策与踩坑。', RULE];
+  if (stale.length) parts.push(`过期待复核：${stale.join('、')}（运行 \`docstrata check\` 查看详情）。`);
+  const index = readIndex(root);
+  if (index) parts.push('以下是 docs/INDEX.md，链接相对 docs/：', index.replace(/<!-- docstrata:(begin|end)[^>]*-->\n?/g, '').trim());
+  const out = parts.join('\n\n');
+  return out.length > INJECT_MAX ? `${out.slice(0, INJECT_MAX)}\n…（INDEX 过长被截断，完整内容见 docs/INDEX.md）` : out;
+}
+
+export type StopResult = { decision: 'block'; reason: string } | { systemMessage: string } | null;
+
+export function stop(input: HookInput): StopResult {
+  if (input.agent_id || input.stop_hook_active) return null;
+  const root = projectRoot(input);
+  if (!root) return null;
+  const config = loadConfig(root);
+  if (config.stopHook === 'off') return null;
+
+  const entries = loadEntries(root);
+  const inGit = isGitRepo(root);
+  const stale = idsWith(freshnessMap(root, entries, inGit), 'stale');
+  const file = statePath(root, input.session_id ?? 'unknown');
+  const state = loadState(file);
+  if (!state) {
+    // 会话开始时没跑 SessionStart（如中途安装插件）：以当前为起点，本轮不拦。
+    saveState(file, initialState(root, entries, stale, input));
+    return null;
+  }
+
+  const humans = countHumanTurns(input.transcript_path);
+  const ids = entries.map((e) => e.id);
+  if (ids.some((id) => !state.entryIds.includes(id))) state.humanBaseline = humans;
+  state.entryIds = ids;
+
+  const newlyStale = stale.filter((id) => !state.startStale.includes(id) && !state.notified.includes(id));
+  const selfCheck = humans - state.humanBaseline >= config.selfCheckEvery;
+
+  const items: string[] = [];
+  if (newlyStale.length) {
+    const list = entries.filter((e) => newlyStale.includes(e.id)).map((e) => `${e.id} ${e.title}（${e.file}）`);
+    items.push(
+      `本会话的改动让这些条目过期：${list.join('；')}。逐条打开复核：仍成立运行 \`docstrata verify <id>\`；已不成立用 \`docstrata record ... --supersedes <id>\` 写新条目取代。`,
+    );
+    state.notified.push(...newlyStale);
+  }
+  if (selfCheck) {
+    items.push(
+      `漏记自查：回顾最近 ${humans - state.humanBaseline} 轮对话，用户是否拍板了未记录的取舍，或你是否踩到了代码里看不出来的坑。有就用 \`docstrata record\` 补录；没有就直接结束，不必说明。`,
+    );
+    state.humanBaseline = humans;
+  }
+  saveState(file, state);
+  if (items.length === 0) return null;
+
+  const reason = ['[docstrata] 结束前处理：', ...items.map((s, i) => `${i + 1}. ${s}`)].join('\n');
+  return config.stopHook === 'report' ? { systemMessage: reason } : { decision: 'block', reason };
+}
