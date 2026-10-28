@@ -109,6 +109,19 @@ export function rebuildIndexes(root: string, entries: Entry[]): string[] {
   return changed;
 }
 
+// 会话注入用的紧凑版：去掉生成标记和条目链接（文件名带长 slug，占一半篇幅），
+// 条目文件按编号就能找到。
+export function compactIndex(index: string): string {
+  return [
+    '条目文件：docs/adr/<编号>-*.md、docs/gotchas/<编号>-*.md。',
+    '',
+    index
+      .replace(/<!-- docstrata:(begin|end)[^>]*-->\n?/g, '')
+      .replace(/\[((?:ADR|GOTCHA)-\d{4})\]\([^)]*\)/g, '$1')
+      .trim(),
+  ].join('\n');
+}
+
 export function readIndex(root: string): string | null {
   const abs = join(root, INDEX_FILE);
   return existsSync(abs) ? readFileSync(abs, 'utf8') : null;

@@ -27,7 +27,8 @@ test('session-start 注入规则与 INDEX，并列出会话前已过期的条目
   repo.write('src/a.ts', 'changed\n');
   const out = repo.hook('session-start', { source: 'startup' }).stdout;
   assert.match(out, /docstrata record decision\|gotcha/);
-  assert.match(out, /ADR-0001\]\(adr\/0001-缓存策略\.md\) 缓存策略/);
+  assert.match(out, /- ADR-0001 缓存策略 · `src\/a\.ts`/);
+  assert.match(out, /docs\/adr\/<编号>-\*\.md/);
   assert.match(out, /过期待复核：ADR-0001/);
   assert.doesNotMatch(out, /docstrata:begin/);
 });

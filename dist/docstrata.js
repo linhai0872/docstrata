@@ -392,6 +392,13 @@ function rebuildIndexes(root, entries) {
   if (writeIfChanged(root, INDEX_FILE, replaceGenerated(old, INDEX_HEAD, renderIndex(root, entries)))) changed.push(INDEX_FILE);
   return changed;
 }
+function compactIndex(index2) {
+  return [
+    "\u6761\u76EE\u6587\u4EF6\uFF1Adocs/adr/<\u7F16\u53F7>-*.md\u3001docs/gotchas/<\u7F16\u53F7>-*.md\u3002",
+    "",
+    index2.replace(/<!-- docstrata:(begin|end)[^>]*-->\n?/g, "").replace(/\[((?:ADR|GOTCHA)-\d{4})\]\([^)]*\)/g, "$1").trim()
+  ].join("\n");
+}
 function readIndex(root) {
   const abs = join3(root, INDEX_FILE);
   return existsSync3(abs) ? readFileSync2(abs, "utf8") : null;
@@ -539,8 +546,9 @@ function runCheck(root, entries, inGit) {
   for (const file of proseDocs(root)) {
     const text = readFileSync3(join4(root, file), "utf8");
     warnings.push(...lintProse(file, text));
-    if (file === INDEX_FILE && text.length > INDEX_MAX_CHARS) {
-      warn(file, "length", `INDEX ${text.length} \u5B57\u7B26\uFF0C\u8D85\u8FC7 ${INDEX_MAX_CHARS}\uFF1A\u4F1A\u8BDD\u5F00\u59CB\u6CE8\u5165\u65F6\u4F1A\u88AB\u622A\u65AD\uFF0C\u7CBE\u7B80\u624B\u5199\u90E8\u5206`);
+    const injected = file === INDEX_FILE ? compactIndex(text).length : 0;
+    if (injected > INDEX_MAX_CHARS) {
+      warn(file, "length", `INDEX \u6CE8\u5165\u7248 ${injected} \u5B57\u7B26\uFF0C\u8D85\u8FC7 ${INDEX_MAX_CHARS}\uFF1A\u4F1A\u8BDD\u5F00\u59CB\u6CE8\u5165\u65F6\u4F1A\u88AB\u622A\u65AD\uFF0C\u7CBE\u7B80\u624B\u5199\u90E8\u5206\u6216\u7F29\u77ED\u6761\u76EE\u6807\u9898`);
     }
   }
   return { entries, freshness: freshnessMap(root, entries, inGit), errors, warnings };
@@ -872,7 +880,7 @@ function sessionStart(input) {
   const parts = ["[docstrata] \u672C\u9879\u76EE\u7528 docstrata \u7BA1\u7406\u51B3\u7B56\u4E0E\u8E29\u5751\u3002", RULE];
   if (stale.length) parts.push(`\u8FC7\u671F\u5F85\u590D\u6838\uFF1A${stale.join("\u3001")}\uFF08\u8FD0\u884C \`docstrata check\` \u67E5\u770B\u8BE6\u60C5\uFF09\u3002`);
   const index2 = readIndex(root);
-  if (index2) parts.push("\u4EE5\u4E0B\u662F docs/INDEX.md\uFF0C\u94FE\u63A5\u76F8\u5BF9 docs/\uFF1A", index2.replace(/<!-- docstrata:(begin|end)[^>]*-->\n?/g, "").trim());
+  if (index2) parts.push("\u4EE5\u4E0B\u662F docs/INDEX.md\uFF1A", compactIndex(index2));
   const out = parts.join("\n\n");
   return out.length > INJECT_MAX ? `${out.slice(0, INJECT_MAX)}
 \u2026\uFF08INDEX \u8FC7\u957F\u88AB\u622A\u65AD\uFF0C\u5B8C\u6574\u5185\u5BB9\u89C1 docs/INDEX.md\uFF09` : out;

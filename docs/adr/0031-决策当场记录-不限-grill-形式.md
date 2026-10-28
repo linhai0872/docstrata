@@ -2,8 +2,8 @@
 status: accepted
 aliases: [D31]
 sources: [src/commands.ts, src/hooks.ts, hooks/hooks.json]
-sources-hash: c6f13e62bee1
-verified-at: d2db2c7
+sources-hash: 48139d93a0df
+verified-at: a3cbf35
 created: 2026-10-28
 ---
 

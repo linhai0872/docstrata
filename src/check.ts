@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ACTIVE_STATUSES, STATUSES, type Entry } from './entries.ts';
 import { matchFiles } from './git.ts';
-import { INDEX_FILE } from './index-gen.ts';
+import { compactIndex, INDEX_FILE } from './index-gen.ts';
 import { lintProse, type Issue } from './lint.ts';
 import { freshnessMap, type Freshness } from './stale.ts';
 
@@ -79,8 +79,9 @@ export function runCheck(root: string, entries: Entry[], inGit: boolean): CheckR
   for (const file of proseDocs(root)) {
     const text = readFileSync(join(root, file), 'utf8');
     warnings.push(...lintProse(file, text));
-    if (file === INDEX_FILE && text.length > INDEX_MAX_CHARS) {
-      warn(file, 'length', `INDEX ${text.length} 字符，超过 ${INDEX_MAX_CHARS}：会话开始注入时会被截断，精简手写部分`);
+    const injected = file === INDEX_FILE ? compactIndex(text).length : 0;
+    if (injected > INDEX_MAX_CHARS) {
+      warn(file, 'length', `INDEX 注入版 ${injected} 字符，超过 ${INDEX_MAX_CHARS}：会话开始注入时会被截断，精简手写部分或缩短条目标题`);
     }
   }
 

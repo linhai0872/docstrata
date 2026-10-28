@@ -1,8 +1,8 @@
 ---
 status: proposed
 sources: [src/hooks.ts, hooks/hooks.json]
-sources-hash: 147a28111b82
-verified-at: d2db2c7
+sources-hash: a2ae906866c5
+verified-at: a3cbf35
 created: 2026-10-28
 ---
 

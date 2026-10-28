@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { isInitialized, loadConfig, stateDir } from './config.ts';
 import { loadEntries, type Entry } from './entries.ts';
 import { headCommit, isGitRepo, repoRoot } from './git.ts';
-import { readIndex } from './index-gen.ts';
+import { compactIndex, readIndex } from './index-gen.ts';
 import { freshnessMap, idsWith } from './stale.ts';
 
 // Claude Code hook 的 stdin 字段（只列用到的）。
@@ -108,7 +108,7 @@ export function sessionStart(input: HookInput): string {
   const parts = ['[docstrata] 本项目用 docstrata 管理决策与踩坑。', RULE];
   if (stale.length) parts.push(`过期待复核：${stale.join('、')}（运行 \`docstrata check\` 查看详情）。`);
   const index = readIndex(root);
-  if (index) parts.push('以下是 docs/INDEX.md，链接相对 docs/：', index.replace(/<!-- docstrata:(begin|end)[^>]*-->\n?/g, '').trim());
+  if (index) parts.push('以下是 docs/INDEX.md：', compactIndex(index));
   const out = parts.join('\n\n');
   return out.length > INJECT_MAX ? `${out.slice(0, INJECT_MAX)}\n…（INDEX 过长被截断，完整内容见 docs/INDEX.md）` : out;
 }
