@@ -54,7 +54,8 @@
 ```
 会话开始  SessionStart hook → 注入规则 + docs/INDEX.md + 过期条目
 会话中    你拍板 / agent 踩坑 → docstrata record decision|gotcha（一步写入、编号、重建索引）
-回合结束  Stop hook → 本会话改动让条目过期？每隔几轮漏记自查？→ 拦一次让 agent 处理
+回合结束  Stop hook → 本会话改动让条目过期？→ 拦一次让 agent 复核
+                     你回答了 agent 的选择题、但本轮没记录？→ 提醒 agent 补录一次
 ```
 
 | 产物 | 位置 | 说明 |
@@ -121,7 +122,7 @@ docstrata verify ADR-0007   # 复核过期条目后刷新核实记录
 | `docstrata migrate` | 旧版 docstrata 文档（requirements.md、dev.md 等）的迁移计划与归档 |
 | `docstrata index` | 重建索引（record / verify / check 会自动做） |
 
-配置在 `.docstrata/config.json`：`stopHook` 可设为 `block`（默认）、`report`（只提示你）或 `off`；`selfCheckEvery` 控制漏记自查的间隔轮数。
+配置在 `.docstrata/config.json`：`stopHook` 可设为 `block`（默认）、`report`（只提示你）或 `off`。
 
 ---
 

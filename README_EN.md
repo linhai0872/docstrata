@@ -54,7 +54,8 @@ A decision is written down the moment it is made, not recalled at the end of the
 ```
 Session start  SessionStart hook → inject rules + docs/INDEX.md + stale entries
 During         you decide / agent hits a gotcha → docstrata record decision|gotcha (one step: write, number, reindex)
-End of turn    Stop hook → did this session make an entry stale? time for a periodic self-check? → block once for the agent to handle
+End of turn    Stop hook → did this session make an entry stale? → block once for the agent to review
+                          you answered the agent's question but nothing was recorded? → remind the agent once
 ```
 
 | Artifact | Location | Notes |
@@ -121,7 +122,7 @@ Occasionally, by hand:
 | `docstrata migrate` | Migration plan and archiving for legacy docstrata docs (requirements.md, dev.md, …) |
 | `docstrata index` | Rebuild indexes (record / verify / check do this automatically) |
 
-Configuration lives in `.docstrata/config.json`: `stopHook` is `block` (default), `report` (notify you only), or `off`; `selfCheckEvery` sets how many turns pass between self-checks.
+Configuration lives in `.docstrata/config.json`: `stopHook` is `block` (default), `report` (notify you only), or `off`.
 
 ---
 

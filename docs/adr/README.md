@@ -4,7 +4,7 @@
 
 <!-- docstrata:begin 以下由 docstrata index 生成，手改会被覆盖 -->
 
-有效 26 条，共 49 条。
+有效 26 条，共 50 条。
 
 - [ADR-0001](0001-一个-skill-承载多个子命令-共享同一套生成逻辑.md) 一个 skill 承载多个子命令，共享同一套生成逻辑 · superseded · → ADR-0027 · 别名 D1
 - [ADR-0002](0002-层间有依赖顺序-每层可独立触发.md) 层间有依赖顺序，每层可独立触发 · deprecated · 别名 D2
@@ -36,7 +36,7 @@
 - [ADR-0028](0028-平台-claude-code-优先-cli-保持平台无关.md) 平台：Claude Code 优先，CLI 保持平台无关 · accepted · 别名 D28
 - [ADR-0029](0029-存储-条目化-frontmatter-层文件改为生成的索引.md) 存储：条目化 + frontmatter，层文件改为生成的索引 · accepted · 别名 D29 · `src/entries.ts` +2
 - [ADR-0030](0030-与-matt-skills-共享存储-决策写-docs-adr-术语归-glossary-md.md) 与 Matt skills 共享存储：决策写 docs/adr/，术语归 GLOSSARY.md · accepted · 别名 D30
-- [ADR-0031](0031-决策当场记录-不限-grill-形式.md) 决策当场记录，不限 grill 形式 · accepted · 别名 D31 · `src/commands.ts` +2
+- [ADR-0031](0031-决策当场记录-不限-grill-形式.md) 决策当场记录，不限 grill 形式 · superseded · → ADR-0050 · 别名 D31 · `src/commands.ts` +2
 - [ADR-0032](0032-执行分工-能机械判定的给-cli-对话上下文内的给当前会话.md) 执行分工：能机械判定的给 CLI，对话上下文内的给当前会话 · accepted · 别名 D32 · `src/hooks.ts` +1
 - [ADR-0033](0033-临时文档生命周期-条目-scratch-草稿-登记三类管理.md) 临时文档生命周期：条目 / .scratch 草稿 / 登记三类管理 · accepted · 别名 D33
 - [ADR-0034](0034-可视化-静态-html-会话视图-项目全景.md) 可视化：静态 HTML，会话视图 + 项目全景 · accepted · 别名 D34
@@ -54,6 +54,7 @@
 - [ADR-0046](0046-context-md-不直接作为-knowledge-层载体.md) CONTEXT.md 不直接作为 knowledge 层载体 · deprecated
 - [ADR-0047](0047-repo-wiki-不做独立-skill-统一走-docstrata.md) repo-wiki 不做独立 skill：统一走 docstrata · deprecated
 - [ADR-0048](0048-写作规范分三层-写什么-怎么写-写完读者测试.md) 写作规范分三层：写什么、怎么写、写完读者测试 · accepted · `skills/docstrata/references/writing.md` +1
-- [ADR-0049](0049-stop-hook-每轮触发-新过期条目各提醒一次-漏记自查每-4-轮一次.md) Stop hook 每轮触发：新过期条目各提醒一次，漏记自查每 4 轮一次 · proposed · `src/hooks.ts` +1
+- [ADR-0049](0049-stop-hook-每轮触发-新过期条目拦一次-拍板未记录提醒一次.md) Stop hook 每轮触发：新过期条目拦一次，拍板未记录提醒一次 · accepted · `src/hooks.ts` +2
+- [ADR-0050](0050-决策当场记录-record-注入规则-拍板时刻提醒.md) 决策当场记录：record + 注入规则 + 拍板时刻提醒 · accepted · `src/hooks.ts` +2
 
 <!-- docstrata:end -->

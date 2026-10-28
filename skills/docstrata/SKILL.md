@@ -49,9 +49,9 @@ Matt domain-modeling 写的 ADR 与 docstrata 的决策条目在同一目录、�
 - **不成立**：和用户确认新结论，再 `docstrata record ... --supersedes <id>`。不改旧条目正文。
 - **判断不了**：问用户。不为了消掉提示而 verify。
 
-## 结束前自查
+## 拍板提醒
 
-Stop hook 拦下要求自查时：回顾最近几轮对话，找出用户已确认、但还没记录的决策或踩坑，逐条 record；没有就直接结束，不必解释。
+你请用户做了选择、用户回答后本轮没有新增条目时，Stop hook 会提醒一次。用户的回答定下了取舍，就 `docstrata record decision` 记下，写明被否方案；用户只是同意执行、或问题还没定，直接结束，不必解释。
 
 ## 其他任务
 

@@ -596,7 +596,6 @@ import { existsSync as existsSync5, mkdirSync as mkdirSync2, readFileSync as rea
 import { join as join5 } from "node:path";
 var DEFAULT_CONFIG = {
   stopHook: "block",
-  selfCheckEvery: 4,
   autoMigrateMaxFiles: 5,
   autoMigrateMaxLines: 300
 };
@@ -833,32 +832,57 @@ function loadState(file) {
 function saveState(file, state) {
   writeFileSync5(file, JSON.stringify(state, null, 2) + "\n");
 }
-function countHumanTurns(transcriptPath) {
-  if (!transcriptPath || !existsSync7(transcriptPath)) return 0;
-  let n = 0;
+function isHumanTurn(o) {
+  if (o.type !== "user" || o.isMeta || o.isCompactSummary || o.isSidechain) return false;
+  if (o.origin) return o.origin.kind === "human";
+  const c = o.message?.content;
+  let text = "";
+  if (typeof c === "string") text = c;
+  else if (Array.isArray(c) && !c.some((b) => b.type === "tool_result")) {
+    text = c.filter((b) => b.type === "text").map((b) => b.text).join("");
+  }
+  const t = text.trimStart();
+  return Boolean(t) && !t.startsWith("<") && !t.startsWith("[Request interrupted");
+}
+function asksForDecision(text) {
+  if (/❓|\bQ\d+\b/.test(text)) return true;
+  const options = new Set([...text.matchAll(/(?:^|\n)[\s>*_-]*(?:选项|方案)?\s*([A-E])[.、:：)）]/g)].map((m) => m[1]));
+  if (options.size >= 2) return true;
+  if (/[？?]/.test(text) && /推荐|建议|recommend/i.test(text)) return true;
+  return text.split("\n").some((l) => /还是|\bor\b/.test(l) && /[？?][\s*]*$/.test(l));
+}
+function readTranscript(transcriptPath) {
+  const summary = { humans: 0, decisionMoment: false };
+  if (!transcriptPath || !existsSync7(transcriptPath)) return summary;
+  let reply = "";
+  let prevReply = "";
+  let askedTool = false;
   for (const line of readFileSync6(transcriptPath, "utf8").split("\n")) {
-    if (!line.includes('"user"')) continue;
+    if (!line.includes('"user"') && !line.includes('"assistant"')) continue;
     let o;
     try {
       o = JSON.parse(line);
     } catch {
       continue;
     }
-    if (o.type !== "user" || o.isMeta || o.isCompactSummary || o.isSidechain) continue;
-    if (o.origin) {
-      if (o.origin.kind === "human") n++;
-      continue;
+    if (o.type === "assistant" && !o.isSidechain && Array.isArray(o.message?.content)) {
+      for (const b of o.message.content) {
+        if (b.type === "text") reply += `${b.text}
+`;
+        if (b.type === "tool_use") {
+          reply = "";
+          if (b.name === "AskUserQuestion") askedTool = true;
+        }
+      }
+    } else if (isHumanTurn(o)) {
+      summary.humans++;
+      prevReply = reply;
+      reply = "";
+      askedTool = false;
     }
-    const c = o.message?.content;
-    let text = "";
-    if (typeof c === "string") text = c;
-    else if (Array.isArray(c) && !c.some((b) => b.type === "tool_result")) {
-      text = c.filter((b) => b.type === "text").map((b) => b.text).join("");
-    }
-    const t = text.trimStart();
-    if (t && !t.startsWith("<") && !t.startsWith("[Request interrupted")) n++;
   }
-  return n;
+  summary.decisionMoment = askedTool || summary.humans > 0 && asksForDecision(prevReply);
+  return summary;
 }
 function initialState(root, entries, stale, input) {
   return {
@@ -866,7 +890,7 @@ function initialState(root, entries, stale, input) {
     startStale: stale,
     notified: [],
     entryIds: entries.map((e) => e.id),
-    humanBaseline: countHumanTurns(input.transcript_path)
+    checkedHuman: readTranscript(input.transcript_path).humans
   };
 }
 function sessionStart(input) {
@@ -886,7 +910,7 @@ function sessionStart(input) {
 \u2026\uFF08INDEX \u8FC7\u957F\u88AB\u622A\u65AD\uFF0C\u5B8C\u6574\u5185\u5BB9\u89C1 docs/INDEX.md\uFF09` : out;
 }
 function stop(input) {
-  if (input.agent_id || input.stop_hook_active) return null;
+  if (input.agent_id) return null;
   const root = projectRoot(input);
   if (!root) return null;
   const config = loadConfig(root);
@@ -900,12 +924,17 @@ function stop(input) {
     saveState(file, initialState(root, entries, stale, input));
     return null;
   }
-  const humans = countHumanTurns(input.transcript_path);
+  const { humans, decisionMoment } = readTranscript(input.transcript_path);
   const ids = entries.map((e) => e.id);
-  if (ids.some((id) => !state.entryIds.includes(id))) state.humanBaseline = humans;
+  const recorded = ids.some((id) => !state.entryIds.includes(id));
+  const askRecord = decisionMoment && humans !== state.checkedHuman && !recorded;
   state.entryIds = ids;
+  state.checkedHuman = humans;
+  if (input.stop_hook_active) {
+    saveState(file, state);
+    return null;
+  }
   const newlyStale = stale.filter((id) => !state.startStale.includes(id) && !state.notified.includes(id));
-  const selfCheck = humans - state.humanBaseline >= config.selfCheckEvery;
   const items = [];
   if (newlyStale.length) {
     const list2 = entries.filter((e) => newlyStale.includes(e.id)).map((e) => `${e.id} ${e.title}\uFF08${e.file}\uFF09`);
@@ -914,16 +943,17 @@ function stop(input) {
     );
     state.notified.push(...newlyStale);
   }
-  if (selfCheck) {
+  if (askRecord) {
     items.push(
-      `\u6F0F\u8BB0\u81EA\u67E5\uFF1A\u56DE\u987E\u6700\u8FD1 ${humans - state.humanBaseline} \u8F6E\u5BF9\u8BDD\uFF0C\u7528\u6237\u662F\u5426\u62CD\u677F\u4E86\u672A\u8BB0\u5F55\u7684\u53D6\u820D\uFF0C\u6216\u4F60\u662F\u5426\u8E29\u5230\u4E86\u4EE3\u7801\u91CC\u770B\u4E0D\u51FA\u6765\u7684\u5751\u3002\u6709\u5C31\u7528 \`docstrata record\` \u8865\u5F55\uFF1B\u6CA1\u6709\u5C31\u76F4\u63A5\u7ED3\u675F\uFF0C\u4E0D\u5FC5\u8BF4\u660E\u3002`
+      "\u4F60\u4E0A\u4E00\u8F6E\u8BF7\u7528\u6237\u505A\u4E86\u9009\u62E9\uFF0C\u7528\u6237\u5DF2\u56DE\u7B54\uFF0C\u672C\u8F6E\u6CA1\u6709\u65B0\u589E\u6761\u76EE\u3002\u7528\u6237\u7684\u56DE\u7B54\u82E5\u5B9A\u4E0B\u4E86\u4E00\u4E2A\u53D6\u820D\uFF0C\u7528 `docstrata record decision` \u8BB0\u4E0B\uFF08\u542B\u88AB\u5426\u65B9\u6848\uFF09\uFF1B\u82E5\u53EA\u662F\u540C\u610F\u6267\u884C\u3001\u6216\u8FD8\u6CA1\u5B9A\uFF0C\u76F4\u63A5\u7ED3\u675F\uFF0C\u4E0D\u5FC5\u8BF4\u660E\u3002"
     );
-    state.humanBaseline = humans;
   }
   saveState(file, state);
   if (items.length === 0) return null;
   const reason = ["[docstrata] \u7ED3\u675F\u524D\u5904\u7406\uFF1A", ...items.map((s, i) => `${i + 1}. ${s}`)].join("\n");
-  return config.stopHook === "report" ? { systemMessage: reason } : { decision: "block", reason };
+  if (config.stopHook === "report") return { systemMessage: reason };
+  if (newlyStale.length) return { decision: "block", reason };
+  return { hookSpecificOutput: { hookEventName: "Stop", additionalContext: reason } };
 }
 
 // src/cli.ts

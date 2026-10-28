@@ -61,28 +61,66 @@ test('stop：stop_hook_active 或 subagent 时放行', () => {
   assert.equal(stopResult(repo).decision, 'block');
 });
 
-test('stop：漏记自查按用户发言轮数周期触发，新增条目后重新计数', () => {
+const OPTIONS_REPLY = '❓ **Q1** - **缓存淘汰**：用哪种？\n\n**A. LRU**\n**B. LFU**\n\n➡️ 推荐 A';
+
+function startedRepo(): Repo {
   const repo = repoWithEntry();
   repo.hook('session-start', { source: 'startup', transcript_path: repo.transcript(0) });
+  return repo;
+}
 
-  assert.equal(stopResult(repo, { transcript_path: repo.transcript(3) }), null);
-  const r = stopResult(repo, { transcript_path: repo.transcript(4) });
-  assert.match(r.reason, /漏记自查/);
-  assert.equal(stopResult(repo, { transcript_path: repo.transcript(5) }), null);
-
-  repo.record('decision', '新决策', 'x。');
-  assert.equal(stopResult(repo, { transcript_path: repo.transcript(7) }), null);
-  assert.equal(stopResult(repo, { transcript_path: repo.transcript(10) }), null);
-  assert.match(stopResult(repo, { transcript_path: repo.transcript(11) }).reason, /漏记自查/);
+test('stop：agent 请用户选择、用户作答、本轮没有新条目 → 用 additionalContext 提醒一次', () => {
+  const repo = startedRepo();
+  const t = repo.transcript(2, { reply: OPTIONS_REPLY });
+  const r = stopResult(repo, { transcript_path: t });
+  assert.equal(r.decision, undefined);
+  assert.equal(r.hookSpecificOutput.hookEventName, 'Stop');
+  assert.match(r.hookSpecificOutput.additionalContext, /docstrata record decision/);
+  assert.equal(stopResult(repo, { transcript_path: t }), null);
 });
 
-test('stop：两条规则同时触发合并成一次拦截', () => {
-  const repo = repoWithEntry();
-  repo.hook('session-start', { source: 'startup', transcript_path: repo.transcript(0) });
+test('stop：作答后本轮已 record → 不提醒', () => {
+  const repo = startedRepo();
+  repo.record('decision', '缓存淘汰用 LRU', 'x。');
+  assert.equal(stopResult(repo, { transcript_path: repo.transcript(2, { reply: OPTIONS_REPLY }) }), null);
+});
+
+test('stop：只有上一条回复在请用户拍板时才提醒', () => {
+  const repo = startedRepo();
+  const cases: [string, boolean][] = [
+    ['改好了，测试全部通过。', false],
+    ['已提交。要我继续写文档吗？', false],
+    ['缓存用 Redis 还是 Memcached？', true],
+    ['**A. 本期做**\n**B. 放到第 2 期**', true],
+    ['我推荐先拆模块，你看可以吗？', true],
+  ];
+  cases.forEach(([reply, expected], i) => {
+    const r = stopResult(repo, { transcript_path: repo.transcript(i + 2, { reply }) });
+    assert.equal(r !== null, expected, reply);
+  });
+});
+
+test('stop：本轮用 AskUserQuestion 得到回答也算拍板时刻', () => {
+  const repo = startedRepo();
+  const r = stopResult(repo, { transcript_path: repo.transcript(1, { askTool: true }) });
+  assert.match(r.hookSpecificOutput.additionalContext, /docstrata record decision/);
+});
+
+test('stop：续接回合里记的条目不抵消下一轮的提醒', () => {
+  const repo = startedRepo();
+  assert.ok(stopResult(repo, { transcript_path: repo.transcript(2, { reply: OPTIONS_REPLY }) }));
+  repo.record('decision', '缓存淘汰用 LRU', 'x。');
+  assert.equal(stopResult(repo, { transcript_path: repo.transcript(2, { reply: OPTIONS_REPLY }), stop_hook_active: true }), null);
+  assert.ok(stopResult(repo, { transcript_path: repo.transcript(3, { reply: OPTIONS_REPLY }) }));
+});
+
+test('stop：两条规则同时触发合并成一次 block', () => {
+  const repo = startedRepo();
   repo.write('src/a.ts', 'changed\n');
-  const r = stopResult(repo, { transcript_path: repo.transcript(4) });
+  const r = stopResult(repo, { transcript_path: repo.transcript(2, { reply: OPTIONS_REPLY }) });
+  assert.equal(r.decision, 'block');
   assert.match(r.reason, /1\. 本会话的改动/);
-  assert.match(r.reason, /2\. 漏记自查/);
+  assert.match(r.reason, /2\. .*docstrata record decision/);
 });
 
 test('stop：stopHook=off 不拦，report 只提示用户', () => {

@@ -1,6 +1,5 @@
 {
   "stopHook": "block",
-  "selfCheckEvery": 4,
   "autoMigrateMaxFiles": 5,
   "autoMigrateMaxLines": 300
 }

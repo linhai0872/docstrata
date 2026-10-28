@@ -58,12 +58,22 @@ export class Repo {
   }
 
   // 伪造 Claude Code 会话日志：n 条用户发言，外加工具结果和子代理通知作干扰。
-  transcript(humanTurns: number): string {
+  // reply：最后一条用户发言之前 agent 的回复；askTool：最后一轮里 agent 用 AskUserQuestion 提问并得到回答。
+  transcript(humanTurns: number, opts: { reply?: string; askTool?: boolean } = {}): string {
+    const assistant = (block: object) => ({ type: 'assistant', message: { role: 'assistant', content: [block] } });
     const lines: object[] = [];
     for (let i = 0; i < humanTurns; i++) {
       lines.push({ type: 'user', origin: { kind: 'human' }, message: { role: 'user', content: `第 ${i} 轮` } });
+      lines.push(assistant({ type: 'tool_use', name: 'Bash', input: {} }));
       lines.push({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', content: 'x' }] } });
       lines.push({ type: 'user', origin: { kind: 'task-notification' }, message: { role: 'user', content: '<task-notification>' } });
+      const last = i === humanTurns - 1;
+      if (i === humanTurns - 2 && opts.reply) lines.push(assistant({ type: 'text', text: opts.reply }));
+      else if (!last) lines.push(assistant({ type: 'text', text: `第 ${i} 轮完成。` }));
+      if (last && opts.askTool) {
+        lines.push(assistant({ type: 'tool_use', name: 'AskUserQuestion', input: {} }));
+        lines.push({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', content: 'The user answered: A' }] } });
+      }
     }
     const file = join(this.root, '.transcript.jsonl');
     writeFileSync(file, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');

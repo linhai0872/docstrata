@@ -4,8 +4,6 @@ import { join } from 'node:path';
 export interface Config {
   // Stop hook：block 拦一次让模型处理；report 只提示用户；off 关闭。
   stopHook: 'block' | 'report' | 'off';
-  // 每隔多少轮用户发言做一次漏记自查。
-  selfCheckEvery: number;
   // init 自动转换旧 context 的规模上限，超过则交给 migrate。
   autoMigrateMaxFiles: number;
   autoMigrateMaxLines: number;
@@ -13,7 +11,6 @@ export interface Config {
 
 export const DEFAULT_CONFIG: Config = {
   stopHook: 'block',
-  selfCheckEvery: 4,
   autoMigrateMaxFiles: 5,
   autoMigrateMaxLines: 300,
 };

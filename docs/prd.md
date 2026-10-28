@@ -40,7 +40,7 @@ docstrata 管理一个项目的 context：仓库里的文件，对模型无状�
 ## 功能范围
 
 - **条目化 context**：决策、踩坑一条一个文件，frontmatter 记状态、取代关系、对应代码、核实 commit；层文件是生成的索引。
-- **当场记录**：`record` 一步写入；会话开始注入规则；会话结束兜底自查漏记，覆盖任意形式的 grill 与拍板。
+- **当场记录**：`record` 一步写入；会话开始注入规则；用户回答选择题后本轮没有记录时提醒补录，覆盖任意形式的 grill 与拍板。
 - **过期检测**：对应代码在核实 commit 之后有改动即判定过期，由 CLI 计算。
 - **会话 hooks**：开始注入 INDEX、记录 context 读写、结束时硬性规则拦一次。
 - **临时文档治理**：草稿进 `.scratch/` 并可晋升为条目；长期文件登记类型；多版本标当前版；`triage` 清理存量。
@@ -65,7 +65,7 @@ docstrata 管理一个项目的 context：仓库里的文件，对模型无状�
 
 - **2026-10-28 定向（v3）**：完成方向 grill，决策见 ADR-0026 至 ADR-0036（`docs/adr/`，别名 D26–D36）。
 - **第 1 期**：条目数据模型、`record`、CLI 生成 INDEX、`check`、Claude Code hooks（注入 + 结束拦截）、skill 重写、`init` / `migrate`，在一个真实项目试点。
-- **第 2 期**：`view` 可视化与 context 读写记录。
+- **第 2 期**：`view` 可视化与 context 读写记录；会话边界提取漏记候选，下次会话开始由用户确认（ADR-0050）。
 - **第 3 期**：`triage` / `promote` 临时文档治理。
 - **第 4 期**：tree-sitter 版 repo-wiki 索引。
 - **之后**：Codex / Cursor 等平台的 hooks 适配。

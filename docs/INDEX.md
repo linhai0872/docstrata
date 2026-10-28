@@ -4,7 +4,7 @@
 
 <!-- docstrata:begin 以下由 docstrata index 生成，手改会被覆盖 -->
 
-## 决策 · adr/（有效 26，共 49）
+## 决策 · adr/（有效 26，共 50）
 
 - [ADR-0003](adr/0003-grill-触发条件-缺口驱动.md) grill 触发条件：缺口驱动
 - [ADR-0004](adr/0004-grill-动态提问-契约维度稳定-问题临场算.md) grill 动态提问：契约维度稳定，问题临场算
@@ -21,7 +21,6 @@
 - [ADR-0028](adr/0028-平台-claude-code-优先-cli-保持平台无关.md) 平台：Claude Code 优先，CLI 保持平台无关
 - [ADR-0029](adr/0029-存储-条目化-frontmatter-层文件改为生成的索引.md) 存储：条目化 + frontmatter，层文件改为生成的索引 · `src/entries.ts` +2
 - [ADR-0030](adr/0030-与-matt-skills-共享存储-决策写-docs-adr-术语归-glossary-md.md) 与 Matt skills 共享存储：决策写 docs/adr/，术语归 GLOSSARY.md
-- [ADR-0031](adr/0031-决策当场记录-不限-grill-形式.md) 决策当场记录，不限 grill 形式 · `src/commands.ts` +2
 - [ADR-0032](adr/0032-执行分工-能机械判定的给-cli-对话上下文内的给当前会话.md) 执行分工：能机械判定的给 CLI，对话上下文内的给当前会话 · `src/hooks.ts` +1
 - [ADR-0033](adr/0033-临时文档生命周期-条目-scratch-草稿-登记三类管理.md) 临时文档生命周期：条目 / .scratch 草稿 / 登记三类管理
 - [ADR-0034](adr/0034-可视化-静态-html-会话视图-项目全景.md) 可视化：静态 HTML，会话视图 + 项目全景
@@ -31,8 +30,9 @@
 - [ADR-0043](adr/0043-grill-分工-事实-agent-自查-决策才问人-prototype-spike.md) grill 分工：事实 agent 自查，决策才问人 + prototype spike
 - [ADR-0045](adr/0045-不做全链路融合-docstrata-不变成-matt-的-fork.md) 不做全链路融合：docstrata 不变成 Matt 的 fork
 - [ADR-0048](adr/0048-写作规范分三层-写什么-怎么写-写完读者测试.md) 写作规范分三层：写什么、怎么写、写完读者测试 · `skills/docstrata/references/writing.md` +1
-- [ADR-0049](adr/0049-stop-hook-每轮触发-新过期条目各提醒一次-漏记自查每-4-轮一次.md) Stop hook 每轮触发：新过期条目各提醒一次，漏记自查每 4 轮一次 · `src/hooks.ts` +1
-- 已取代或废弃的 23 条见 [adr/README.md](adr/README.md)
+- [ADR-0049](adr/0049-stop-hook-每轮触发-新过期条目拦一次-拍板未记录提醒一次.md) Stop hook 每轮触发：新过期条目拦一次，拍板未记录提醒一次 · `src/hooks.ts` +2
+- [ADR-0050](adr/0050-决策当场记录-record-注入规则-拍板时刻提醒.md) 决策当场记录：record + 注入规则 + 拍板时刻提醒 · `src/hooks.ts` +2
+- 已取代或废弃的 24 条见 [adr/README.md](adr/README.md)
 
 ## 踩坑 · gotchas/（有效 7，共 8）
 

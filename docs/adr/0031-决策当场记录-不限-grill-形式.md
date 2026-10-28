@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded-by: ADR-0050
 aliases: [D31]
 sources: [src/commands.ts, src/hooks.ts, hooks/hooks.json]
 sources-hash: 48139d93a0df
