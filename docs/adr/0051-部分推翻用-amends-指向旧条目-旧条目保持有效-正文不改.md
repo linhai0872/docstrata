@@ -1,5 +1,6 @@
 ---
-status: proposed
+status: superseded
+superseded-by: ADR-0054
 sources: [src/entries.ts, src/check.ts, src/index-gen.ts, src/commands.ts]
 sources-hash: 78f41abe2b8a
 verified-at: 3f302e4

@@ -1,7 +1,5 @@
 ---
 status: accepted
-amended-by: [ADR-0026]
-amends: [ADR-0004]
 aliases: [D13]
 verified-at: d2db2c7
 created: 2026-10-28
@@ -19,4 +17,4 @@ created: 2026-10-28
 
 非 CoALA：CoALA 三类是已沉淀的长期记忆，prd 是当下前瞻主张，是四层之上的意图锚点。不进 always-on context，同走 INDEX 按需加载，grilling 卡住才读。
 
-后果：prd 与 wiki 在定位/用户/价值上重叠，以 prd 为源、wiki 引用不复制——两处各写一份迟早漂移。项目没有 prd 时，wiki 自行覆盖这些维度。
+后果：prd 是定位、目标用户、价值主张的唯一来源。原定 wiki 引用 prd、不复制，避免两处各写一份后漂移；D26 删除 wiki 层后，这条约定不再需要。

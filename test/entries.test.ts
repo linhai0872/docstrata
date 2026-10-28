@@ -93,54 +93,22 @@ test('不能取代已被取代的条目，提示最新条目', () => {
   assert.match(r.stderr, /取代它的是 ADR-0002/);
 });
 
-test('amends：旧条目保持有效、记下被谁部分修订，INDEX 与 README 在旧条目行显示', () => {
-  const repo = new Repo();
-  repo.record('decision', '原文保留 30 天', '原文保留 30 天，图片沿用 MIS URL。', '--alias', 'D7');
-  const r = repo.record('decision', '原文长期保留', '原文改为长期保留。', '--amends', 'D7');
-  assert.equal(r.code, 0, r.stderr);
-  const old = repo.read('docs/adr/0001-原文保留-30-天.md');
-  assert.match(old, /status: accepted/);
-  assert.match(old, /amended-by: \[ADR-0002\]/);
-  assert.match(repo.read('docs/adr/0002-原文长期保留.md'), /amends: \[ADR-0001\]/);
-  assert.match(repo.read('docs/INDEX.md'), /ADR-0001.*原文保留 30 天.*部分修订：ADR-0002/);
-  assert.match(repo.read('docs/adr/README.md'), /ADR-0001.*部分修订：ADR-0002/);
-  assert.equal(repo.run(['check']).code, 0);
-});
-
-test('amends 只能指向有效条目', () => {
-  const repo = new Repo();
-  repo.record('decision', 'A', 'a。');
-  repo.record('decision', 'B', 'b。', '--supersedes', 'ADR-0001');
-  assert.match(repo.record('decision', 'C', 'c。', '--amends', 'ADR-0001').stderr, /superseded/);
-  assert.match(repo.record('decision', 'D', 'd。', '--amends', 'ADR-0099').stderr, /找不到/);
-});
-
-test('check：amends 指向不存在报错、单边报提示；有效条目正文带 [过期] 提示改用 amends', () => {
+test('check：有效条目正文带 [过期] 时提示改写正文；deprecated 条目不提示', () => {
   const repo = new Repo();
   repo.write('docs/adr/0001-a.md', '---\nstatus: accepted\n---\n\n# A\n\n保留 30 天 [过期] 见 D35。\n');
-  repo.write('docs/adr/0002-b.md', '---\nstatus: accepted\namends: [ADR-0001]\n---\n\n# B\n\nb。\n');
-  repo.write('docs/adr/0003-c.md', '---\nstatus: accepted\namends: [ADR-0099]\n---\n\n# C\n\nc。\n');
   repo.write('docs/adr/0004-d.md', '---\nstatus: deprecated\n---\n\n# D\n\n旧说法 [过期]。\n');
   const r = repo.run(['check']);
-  assert.equal(r.code, 1);
-  assert.match(r.stdout, /amends 指向不存在的 ADR-0099/);
-  assert.match(r.stdout, /0001-a\.md.*amended-by 未列出 ADR-0002/);
-  assert.match(r.stdout, /0001-a\.md:\d+ .*\[stale-note\]/);
+  assert.match(r.stdout, /0001-a\.md:\d+ .*\[stale-note\] .*改写成现行结论/);
   assert.doesNotMatch(r.stdout, /0004-d\.md.*stale-note/);
 });
 
-test('check：有效条目引用更晚的同类条目提示 stale-note；向前引用、跨类引用、反引号里的标注不报', () => {
+test('check：改写后的正文引用更晚的条目作出处不报；反引号里的 [过期] 不报', () => {
   const repo = new Repo();
-  repo.write('docs/adr/0001-a.md', '---\nstatus: accepted\n---\n\n# A\n\n保留 30 天。\n\n改为长期保留，见 D3。\n');
-  repo.write('docs/adr/0002-b.md', '---\nstatus: accepted\n---\n\n# B\n\n沿用 ADR-0001。标注只用 `[过期]`。\n');
-  repo.write('docs/adr/0003-c.md', '---\nstatus: accepted\naliases: [D3]\n---\n\n# C\n\n旧说法 [过期] 见 ADR-0004。\n');
-  repo.write('docs/adr/0004-d.md', '---\nstatus: accepted\n---\n\n# D\n\nd。\n');
-  repo.write('docs/gotchas/0001-g.md', '---\nstatus: accepted\n---\n\n# G\n\n原因见 ADR-0004。\n');
+  repo.write('docs/adr/0001-a.md', '---\nstatus: accepted\n---\n\n# A\n\n原文长期保留。原为保留 30 天，D3 改为长期保留：要支持重新解析。\n');
+  repo.write('docs/adr/0002-b.md', '---\nstatus: accepted\n---\n\n# B\n\n标注只用 `[过期]`。\n');
+  repo.write('docs/adr/0003-c.md', '---\nstatus: accepted\naliases: [D3]\n---\n\n# C\n\nc。\n');
   const r = repo.run(['check']);
-  assert.match(r.stdout, /0001-a\.md:\d+ .*\[stale-note\] 正文引用了更晚的条目 ADR-0003/);
-  assert.doesNotMatch(r.stdout, /0002-b\.md.*stale-note/);
-  assert.doesNotMatch(r.stdout, /gotchas\/0001-g\.md.*stale-note/);
-  assert.equal(r.stdout.match(/0003-c\.md:\d+ .*\[stale-note\]/g)?.length, 1);
+  assert.doesNotMatch(r.stdout, /stale-note/);
 });
 
 test('别名重复报错', () => {

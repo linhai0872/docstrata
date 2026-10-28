@@ -55,7 +55,6 @@ export interface RecordArgs {
   body: string;
   sources: string[];
   supersedes: string[];
-  amends: string[];
   aliases: string[];
   slug?: string;
   status?: string;
@@ -86,13 +85,6 @@ export function record(root: string, a: RecordArgs): Output {
     }
     replaced.push(r.entry);
   }
-  const amended: Entry[] = [];
-  for (const ref of a.amends) {
-    const r = resolveEntry(entries, ref);
-    if ('error' in r) throw new UserError(r.error);
-    if (!ACTIVE_STATUSES.has(r.entry.status)) throw new UserError(`${r.entry.id} 状态是 ${r.entry.status}，已失效，不需要再修订`);
-    amended.push(r.entry);
-  }
   for (const alias of a.aliases) {
     const r = resolveEntry(entries, alias);
     if ('entry' in r) throw new UserError(`别名 ${alias} 已被 ${r.entry.id} 使用`);
@@ -104,7 +96,6 @@ export function record(root: string, a: RecordArgs): Output {
   const data: FmData = {
     status,
     supersedes: replaced.map((e) => e.id),
-    amends: amended.map((e) => e.id),
     aliases: a.aliases,
     sources: a.sources,
     ...verifiedFields(root, a.sources),
@@ -113,11 +104,9 @@ export function record(root: string, a: RecordArgs): Output {
   mkdirSync(join(root, KIND_INFO[kind].dir), { recursive: true });
   writeFileSync(join(root, file), renderNewEntry(data, title, body));
   for (const e of replaced) updateFrontmatter(root, e, { status: 'superseded', 'superseded-by': id });
-  for (const e of amended) updateFrontmatter(root, e, { 'amended-by': [...e.amendedBy, id] });
 
   const lines = [`已记录 ${id}：${file}`];
   if (replaced.length) lines.push(`已标记为 superseded：${replaced.map((e) => e.id).join('、')}`);
-  if (amended.length) lines.push(`已在 ${amended.map((e) => e.id).join('、')} 记下被 ${id} 部分修订（旧条目仍有效，正文不改）`);
   if (a.sources.length === 0) lines.push('提示：没有 --sources，这条不参与过期检测。对应代码明确时补上：docstrata verify ' + id + ' --sources "<glob>"');
   else if (isGitRepo(root) && matchFiles(root, a.sources).length === 0) lines.push(`提示：sources 没有匹配到任何文件：${a.sources.join(', ')}`);
   lines.push(...changedLine(rebuildIndexes(root, loadEntries(root))));

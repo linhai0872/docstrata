@@ -3,8 +3,8 @@ status: accepted
 supersedes: [ADR-0006, ADR-0007]
 aliases: [D29]
 sources: [src/entries.ts, src/frontmatter.ts, src/index-gen.ts]
-sources-hash: 5dac34f8f94d
-verified-at: d8cafd4
+sources-hash: 1f804ce436a1
+verified-at: e98c020
 created: 2026-10-28
 ---
 

@@ -1,8 +1,8 @@
 ---
 status: accepted
 sources: [src/index-gen.ts]
-sources-hash: 7bf789ca6fd5
-verified-at: d8cafd4
+sources-hash: 5b153b15aa1d
+verified-at: e98c020
 created: 2026-10-28
 ---
 

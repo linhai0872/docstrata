@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isInitialized, loadConfig, stateDir } from './config.ts';
@@ -20,7 +21,7 @@ interface SessionState {
   startHead: string | null;
   startStale: string[]; // 会话开始前就过期的条目，Stop 不为它们拦截
   notified: string[]; // 已提醒过的过期条目，每条只提醒一次
-  entryIds: string[];
+  entryBodies: Record<string, string>; // 条目编号 → 正文哈希：新增条目或改写正文都算记录了
   checkedHuman: number; // 已检查过拍板记录的用户发言数，同一轮只提醒一次
 }
 
@@ -30,7 +31,7 @@ const INJECT_MAX = 9000;
 const RULE = [
   '规则：用户拍板一个取舍、或你踩到一个代码里看不出来的坑时，当场运行',
   '`docstrata record decision|gotcha --title "<标题>" --sources "<glob>"`，正文从 stdin 传入（写法见 docstrata skill）。',
-  '改动某条目 sources 覆盖的代码后复核该条目：仍成立运行 `docstrata verify <id>`；不成立用 `record --supersedes <id>` 写新条目取代，只有部分不成立用 `--amends <id>`。',
+  '改动某条目 sources 覆盖的代码后复核该条目：仍成立运行 `docstrata verify <id>`；整条不成立用 `record --supersedes <id>` 写新条目取代；只有部分不成立时直接改写该条目正文，写明修订理由，再 verify。',
 ].join('\n');
 
 function projectRoot(input: HookInput): string | null {
@@ -119,12 +120,17 @@ export function readTranscript(transcriptPath?: string): TranscriptSummary {
   return summary;
 }
 
+// 只看正文：verify 和 supersede 只改 frontmatter，不算记录。
+function entryBodies(entries: Entry[]): Record<string, string> {
+  return Object.fromEntries(entries.map((e) => [e.id, createHash('sha1').update(e.body).digest('hex').slice(0, 12)]));
+}
+
 function initialState(root: string, entries: Entry[], stale: string[], input: HookInput): SessionState {
   return {
     startHead: headCommit(root),
     startStale: stale,
     notified: [],
-    entryIds: entries.map((e) => e.id),
+    entryBodies: entryBodies(entries),
     checkedHuman: readTranscript(input.transcript_path).humans,
   };
 }
@@ -172,10 +178,11 @@ export function stop(input: HookInput): StopResult {
   }
 
   const { humans, decisionMoment } = readTranscript(input.transcript_path);
-  const ids = entries.map((e) => e.id);
-  const recorded = ids.some((id) => !state.entryIds.includes(id));
+  const bodies = entryBodies(entries);
+  const before = state.entryBodies ?? {};
+  const recorded = Object.entries(bodies).some(([id, hash]) => before[id] !== hash);
   const askRecord = decisionMoment && humans !== state.checkedHuman && !recorded;
-  state.entryIds = ids;
+  state.entryBodies = bodies;
   state.checkedHuman = humans;
   if (input.stop_hook_active) {
     // 续接回合：只更新状态，避免这期间记的条目被算到下一轮。
@@ -189,13 +196,13 @@ export function stop(input: HookInput): StopResult {
   if (newlyStale.length) {
     const list = entries.filter((e) => newlyStale.includes(e.id)).map((e) => `${e.id} ${e.title}（${e.file}）`);
     items.push(
-      `本会话的改动让这些条目过期：${list.join('；')}。逐条打开复核：仍成立运行 \`docstrata verify <id>\`；不成立用 \`docstrata record ... --supersedes <id>\` 写新条目取代，只有部分不成立用 \`--amends <id>\`。`,
+      `本会话的改动让这些条目过期：${list.join('；')}。逐条打开复核：仍成立运行 \`docstrata verify <id>\`；不成立用 \`docstrata record ... --supersedes <id>\` 写新条目取代；只有部分不成立时直接改写条目正文，写明修订理由，再 verify。`,
     );
     state.notified.push(...newlyStale);
   }
   if (askRecord) {
     items.push(
-      '你上一轮请用户做了选择，用户已回答，本轮没有新增条目。用户的回答若定下了一个取舍，用 `docstrata record decision` 记下（含被否方案）；若只是同意执行、或还没定，直接结束，不必说明。',
+      '你上一轮请用户做了选择，用户已回答，本轮没有新增条目。用户的回答若定下了一个取舍，用 `docstrata record decision` 记下（含被否方案），只改了已有决策的一部分时直接改写那条正文；若只是同意执行、或还没定，直接结束，不必说明。',
     );
   }
   saveState(file, state);

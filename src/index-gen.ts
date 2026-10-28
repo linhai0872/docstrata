@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ACTIVE_STATUSES, amendersOf, KIND_INFO, KINDS, type Entry, type Kind } from './entries.ts';
+import { ACTIVE_STATUSES, KIND_INFO, KINDS, type Entry, type Kind } from './entries.ts';
 
 const BEGIN = '<!-- docstrata:begin 以下由 docstrata index 生成，手改会被覆盖 -->';
 const END = '<!-- docstrata:end -->';
@@ -38,14 +38,9 @@ function sourceHint(e: Entry): string {
   return ` · \`${e.sources[0]}\`${more}`;
 }
 
-function amendHint(entries: Entry[], e: Entry): string {
-  const by = amendersOf(entries, e);
-  return by.length ? ` · 部分修订：${by.join('、')}` : '';
-}
-
-function readmeLine(entries: Entry[], e: Entry): string {
+function readmeLine(e: Entry): string {
   const name = e.file.split('/').pop();
-  const parts = [`[${e.id}](${name}) ${e.title || '（缺标题）'}${amendHint(entries, e)}`, e.status];
+  const parts = [`[${e.id}](${name}) ${e.title || '（缺标题）'}`, e.status];
   if (e.supersededBy) parts.push(`→ ${e.supersededBy}`);
   if (e.aliases.length) parts.push(`别名 ${e.aliases.join('、')}`);
   return `- ${parts.join(' · ')}${sourceHint(e)}`;
@@ -55,7 +50,7 @@ function renderReadme(kind: Kind, entries: Entry[]): string {
   const list = entries.filter((e) => e.kind === kind);
   const active = list.filter((e) => ACTIVE_STATUSES.has(e.status)).length;
   if (list.length === 0) return '暂无条目。';
-  return [`有效 ${active} 条，共 ${list.length} 条。`, '', ...list.map((e) => readmeLine(entries, e))].join('\n');
+  return [`有效 ${active} 条，共 ${list.length} 条。`, '', ...list.map(readmeLine)].join('\n');
 }
 
 function otherDocs(root: string): string[] {
@@ -103,7 +98,7 @@ export function renderIndex(root: string, entries: Entry[]): string {
     if (active.length === 0) out.push('暂无有效条目。');
     const located = kind === 'gotcha' ? active.filter((e) => e.sources.length) : [];
     for (const e of active.filter((x) => !located.includes(x))) {
-      out.push(`- [${e.id}](${rel}/${e.file.split('/').pop()}) ${e.title}${amendHint(entries, e)}`);
+      out.push(`- [${e.id}](${rel}/${e.file.split('/').pop()}) ${e.title}`);
     }
     if (located.length) out.push(`- 另有 ${located.length} 条有 sources，列在"按代码位置"；按现象查找时搜 ${rel}/ 下的标题`);
     if (all.length > active.length) {

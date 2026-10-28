@@ -4,12 +4,12 @@
 
 <!-- docstrata:begin 以下由 docstrata index 生成，手改会被覆盖 -->
 
-有效 29 条，共 53 条。
+有效 29 条，共 54 条。
 
 - [ADR-0001](0001-一个-skill-承载多个子命令-共享同一套生成逻辑.md) 一个 skill 承载多个子命令，共享同一套生成逻辑 · superseded · → ADR-0027 · 别名 D1
 - [ADR-0002](0002-层间有依赖顺序-每层可独立触发.md) 层间有依赖顺序，每层可独立触发 · deprecated · 别名 D2
-- [ADR-0003](0003-grill-触发条件-缺口驱动.md) grill 触发条件：缺口驱动 · 部分修订：ADR-0022 · accepted · 别名 D3
-- [ADR-0004](0004-grill-动态提问-契约维度稳定-问题临场算.md) grill 动态提问：契约维度稳定，问题临场算 · 部分修订：ADR-0013 · accepted · 别名 D4
+- [ADR-0003](0003-grill-触发条件-缺口驱动.md) grill 触发条件：缺口驱动 · accepted · 别名 D3
+- [ADR-0004](0004-grill-动态提问-契约维度稳定-问题临场算.md) grill 动态提问：契约维度稳定，问题临场算 · accepted · 别名 D4
 - [ADR-0005](0005-输入是路径-工具自判项目类型.md) 输入是路径，工具自判项目类型 · deprecated · 别名 D5
 - [ADR-0006](0006-文档存项目内-docs-约定固定结构-随-git-走.md) 文档存项目内 docs/，约定固定结构，随 git 走 · superseded · → ADR-0029 · 别名 D6
 - [ADR-0007](0007-增量更新逐-section-diff-保留人工修改.md) 增量更新逐 section diff，保留人工修改 · superseded · → ADR-0029 · 别名 D7
@@ -18,9 +18,9 @@
 - [ADR-0010](0010-信息质量问题走统一方法论-不逐个打补丁.md) 信息质量问题走统一方法论，不逐个打补丁 · accepted · 别名 D10
 - [ADR-0011](0011-index-md-是长期记忆的检索入口-不是-working-memory.md) INDEX.md 是长期记忆的检索入口，不是 Working Memory · deprecated · 别名 D11
 - [ADR-0012](0012-audit-是生成流程的诊断副产物-不是独立命令.md) audit 是生成流程的诊断副产物，不是独立命令 · deprecated · 别名 D12
-- [ADR-0013](0013-新增-prd-层-产品主张-前瞻-intent.md) 新增 prd 层：产品主张，前瞻 intent · 部分修订：ADR-0026 · accepted · 别名 D13
+- [ADR-0013](0013-新增-prd-层-产品主张-前瞻-intent.md) 新增 prd 层：产品主张，前瞻 intent · accepted · 别名 D13
 - [ADR-0014](0014-新增-compact-横切收缩操作-手动触发.md) 新增 compact 横切收缩操作，手动触发 · accepted · 别名 D14
-- [ADR-0015](0015-决策记录去黑话-保留四段骨-编号当-handle.md) 决策记录去黑话：保留四段骨，编号当 handle · 部分修订：ADR-0030 · accepted · 别名 D15
+- [ADR-0015](0015-决策记录去黑话-保留四段骨-编号当-handle.md) 决策记录去黑话：保留四段骨，编号当 handle · accepted · 别名 D15
 - [ADR-0016](0016-可读性-先修关系链-再修表达.md) 可读性：先修关系链，再修表达 · superseded · → ADR-0048 · 别名 D16
 - [ADR-0017](0017-dev-层定位收窄-纯引用-毕业门槛.md) dev 层定位收窄：纯引用 + 毕业门槛 · deprecated · 别名 D17
 - [ADR-0018](0018-eval-扩展支持-prd-层-防-verbosity-bias.md) eval 扩展支持 prd 层 + 防 verbosity bias · deprecated · 别名 D18
@@ -56,8 +56,9 @@
 - [ADR-0048](0048-写作规范分三层-写什么-怎么写-写完读者测试.md) 写作规范分三层：写什么、怎么写、写完读者测试 · accepted · `skills/docstrata/references/writing.md` +1
 - [ADR-0049](0049-stop-hook-每轮触发-新过期条目拦一次-拍板未记录提醒一次.md) Stop hook 每轮触发：新过期条目拦一次，拍板未记录提醒一次 · accepted · `src/hooks.ts` +2
 - [ADR-0050](0050-决策当场记录-record-注入规则-拍板时刻提醒.md) 决策当场记录：record + 注入规则 + 拍板时刻提醒 · accepted · `src/hooks.ts` +2
-- [ADR-0051](0051-部分推翻用-amends-指向旧条目-旧条目保持有效-正文不改.md) 部分推翻用 amends 指向旧条目，旧条目保持有效、正文不改 · proposed · `src/entries.ts` +3
+- [ADR-0051](0051-部分推翻用-amends-指向旧条目-旧条目保持有效-正文不改.md) 部分推翻用 amends 指向旧条目，旧条目保持有效、正文不改 · superseded · → ADR-0054 · `src/entries.ts` +3
 - [ADR-0052](0052-index-全列决策标题-踩坑按代码位置列编号.md) INDEX 全列决策标题，踩坑按代码位置列编号 · accepted · `src/index-gen.ts`
 - [ADR-0053](0053-迁移用台账逐单元登记去向-归档前由-cli-校验.md) 迁移用台账逐单元登记去向，归档前由 CLI 校验 · accepted · `src/ledger.ts` +1
+- [ADR-0054](0054-部分推翻直接改写旧条目正文-整条推翻才新建条目取代.md) 部分推翻直接改写旧条目正文，整条推翻才新建条目取代 · accepted · `src/check.ts` +1
 
 <!-- docstrata:end -->

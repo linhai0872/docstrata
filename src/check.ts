@@ -32,7 +32,6 @@ export function runCheck(root: string, entries: Entry[], inGit: boolean): CheckR
     else byId.set(e.id, e);
   }
 
-  const allAliases = new Map(entries.flatMap((e) => e.aliases.map((a) => [a.toLowerCase(), e.id] as [string, string])));
   const aliasOwner = new Map<string, string>();
   for (const e of entries) {
     if (!e.title) err(e.file, 'title', '缺少 "# 标题" 行');
@@ -57,45 +56,23 @@ export function runCheck(root: string, entries: Entry[], inGit: boolean): CheckR
     for (const prev of e.supersedes) {
       if (!byId.has(prev)) err(e.file, 'supersede', `supersedes 指向不存在的 ${prev}`);
     }
-    for (const prev of e.amends) {
-      const old = byId.get(prev);
-      if (!old) err(e.file, 'amend', `amends 指向不存在的 ${prev}`);
-      else if (!old.amendedBy.includes(e.id)) warn(old.file, 'amend', `${e.id} 的 amends 列出了本条，但本条 amended-by 未列出 ${e.id}`);
-    }
-    for (const next of e.amendedBy) {
-      const by = byId.get(next);
-      if (!by) err(e.file, 'amend', `amended-by 指向不存在的 ${next}`);
-      else if (!by.amends.includes(e.id)) warn(e.file, 'amend', `amended-by 列出了 ${next}，但 ${next} 的 amends 未列出本条`);
-    }
     if (inGit && e.sources.length && ACTIVE_STATUSES.has(e.status) && matchFiles(root, e.sources).length === 0) {
       warn(e.file, 'sources', `sources 没有匹配到任何文件：${e.sources.join(', ')}`);
     }
     const text = readFileSync(join(root, e.file), 'utf8');
     const offset = text.split('\n').length - e.body.split('\n').length;
     warnings.push(...lintProse(e.file, e.body.replace(/^#\s+.*$/m, ''), { maxLines: MAX_LINES[e.kind], lineOffset: offset }));
-    // 条目只写一个现行结论，引用只指向更早的条目；被后续条目部分推翻时由新条目 amends 指向本条，而不是在本条正文里补注释。
+    // 有效条目的正文就是现行结论：部分推翻时直接改写正文，不在旧结论后面补 [过期] 注释。
     if (ACTIVE_STATUSES.has(e.status)) {
-      const fix = '推翻它的条目上用 amends 指向本条（record --amends），并删掉这句注释';
-      const later = new Set<string>();
-      let firstLine = 0;
-      e.body.split('\n').forEach((raw, i) => {
-        const line = raw.replace(/`[^`]*`/g, '');
-        if (line.includes('[过期]')) {
-          warn(e.file, 'stale-note', `有效条目正文里有 [过期] 注释：读者只看标题会误以为整条仍成立。${fix}`, offset + i + 1);
-          return;
-        }
-        for (const ref of entryRefs(line, allAliases)) {
-          const target = byId.get(ref);
-          if (target && target.kind === e.kind && target.num > e.num && !later.has(ref)) {
-            later.add(ref);
-            firstLine ||= offset + i + 1;
-          }
-        }
+      e.body.split('\n').forEach((line, i) => {
+        if (!line.replace(/`[^`]*`/g, '').includes('[过期]')) return;
+        warn(
+          e.file,
+          'stale-note',
+          '有效条目正文里有 [过期] 注释：读者会把旧结论当成现行结论。把正文改写成现行结论，并写明修订理由（例如"原为 X，改为 Y：理由"），删掉这句注释',
+          offset + i + 1,
+        );
       });
-      if (later.size) {
-        const ids = [...later].join('、');
-        warn(e.file, 'stale-note', `正文引用了更晚的条目 ${ids}：条目写下时不知道之后的决策，这多半是事后补的说明。若它们改变了本条结论，${fix}；若只是补的指针，删掉它，由新条目引用本条`, firstLine);
-      }
     }
   }
 
@@ -128,16 +105,6 @@ export function runCheck(root: string, entries: Entry[], inGit: boolean): CheckR
   return { entries, freshness: freshnessMap(root, entries, inGit), errors, warnings };
 }
 
-// 一行里引用到的条目编号：标准编号（ADR-0012）和别名（D12），别名按整词匹配。
-function entryRefs(line: string, aliases: Map<string, string>): string[] {
-  const refs = [...line.matchAll(/\b(?:ADR|GOTCHA)-\d{4}\b/g)].map((m) => m[0]);
-  for (const m of line.matchAll(/[A-Za-z][\w.-]*\d/g)) {
-    const owner = aliases.get(m[0].toLowerCase());
-    if (owner) refs.push(owner);
-  }
-  return refs;
-}
-
 // docs/ 顶层的手写文档（prd 等）也受写作规范约束；条目目录 README 是生成物，不查。
 function proseDocs(root: string): string[] {
   const dir = join(root, 'docs');
@@ -163,7 +130,7 @@ export function formatReport(r: CheckReport, inGit: boolean): string {
   const entryLine = (e: Entry) => `${e.id} ${e.title} · ${e.file}`;
 
   section('错误', r.errors.map((i) => `${loc(i)}  ${i.message}`));
-  section('过期 — 复核后运行 docstrata verify <id>；整条不成立用 record --supersedes <id> 取代，部分不成立用 record --amends <id>', pick('stale').map(entryLine));
+  section('过期 — 复核后运行 docstrata verify <id>；整条不成立用 record --supersedes <id> 取代，部分不成立直接改条目正文', pick('stale').map(entryLine));
   section('未核实 — 有 sources 但没有核实记录，复核后运行 docstrata verify <id>', pick('unverified').map(entryLine));
   const noSources = pick('no-sources');
   if (noSources.length) lines.push('', `无 sources，不参与过期检测（${noSources.length}）：${noSources.map((e) => e.id).join('、')}`);

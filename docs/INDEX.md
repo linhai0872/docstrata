@@ -4,16 +4,16 @@
 
 <!-- docstrata:begin 以下由 docstrata index 生成，手改会被覆盖 -->
 
-## 决策 · adr/（有效 29，共 53）
+## 决策 · adr/（有效 29，共 54）
 
-- [ADR-0003](adr/0003-grill-触发条件-缺口驱动.md) grill 触发条件：缺口驱动 · 部分修订：ADR-0022
-- [ADR-0004](adr/0004-grill-动态提问-契约维度稳定-问题临场算.md) grill 动态提问：契约维度稳定，问题临场算 · 部分修订：ADR-0013
+- [ADR-0003](adr/0003-grill-触发条件-缺口驱动.md) grill 触发条件：缺口驱动
+- [ADR-0004](adr/0004-grill-动态提问-契约维度稳定-问题临场算.md) grill 动态提问：契约维度稳定，问题临场算
 - [ADR-0008](adr/0008-固定骨架-自由内容.md) 固定骨架 + 自由内容
 - [ADR-0009](adr/0009-knowledge-层只整理已有材料-不编造业务规则.md) knowledge 层只整理已有材料，不编造业务规则
 - [ADR-0010](adr/0010-信息质量问题走统一方法论-不逐个打补丁.md) 信息质量问题走统一方法论，不逐个打补丁
-- [ADR-0013](adr/0013-新增-prd-层-产品主张-前瞻-intent.md) 新增 prd 层：产品主张，前瞻 intent · 部分修订：ADR-0026
+- [ADR-0013](adr/0013-新增-prd-层-产品主张-前瞻-intent.md) 新增 prd 层：产品主张，前瞻 intent
 - [ADR-0014](adr/0014-新增-compact-横切收缩操作-手动触发.md) 新增 compact 横切收缩操作，手动触发
-- [ADR-0015](adr/0015-决策记录去黑话-保留四段骨-编号当-handle.md) 决策记录去黑话：保留四段骨，编号当 handle · 部分修订：ADR-0030
+- [ADR-0015](adr/0015-决策记录去黑话-保留四段骨-编号当-handle.md) 决策记录去黑话：保留四段骨，编号当 handle
 - [ADR-0019](adr/0019-skill-更名为-docstrata-命令-docstrata.md) skill 更名为 docstrata，命令 /docstrata
 - [ADR-0022](adr/0022-grill-默认-frontier-轮次-可配置逐个.md) grill 默认 frontier 轮次，可配置逐个
 - [ADR-0026](adr/0026-核心收敛到决策-踩坑-按代码能否推出裁层.md) 核心收敛到决策 + 踩坑，按代码能否推出裁层
@@ -32,10 +32,10 @@
 - [ADR-0048](adr/0048-写作规范分三层-写什么-怎么写-写完读者测试.md) 写作规范分三层：写什么、怎么写、写完读者测试
 - [ADR-0049](adr/0049-stop-hook-每轮触发-新过期条目拦一次-拍板未记录提醒一次.md) Stop hook 每轮触发：新过期条目拦一次，拍板未记录提醒一次
 - [ADR-0050](adr/0050-决策当场记录-record-注入规则-拍板时刻提醒.md) 决策当场记录：record + 注入规则 + 拍板时刻提醒
-- [ADR-0051](adr/0051-部分推翻用-amends-指向旧条目-旧条目保持有效-正文不改.md) 部分推翻用 amends 指向旧条目，旧条目保持有效、正文不改
 - [ADR-0052](adr/0052-index-全列决策标题-踩坑按代码位置列编号.md) INDEX 全列决策标题，踩坑按代码位置列编号
 - [ADR-0053](adr/0053-迁移用台账逐单元登记去向-归档前由-cli-校验.md) 迁移用台账逐单元登记去向，归档前由 CLI 校验
-- 已取代或废弃的 24 条见 [adr/README.md](adr/README.md)
+- [ADR-0054](adr/0054-部分推翻直接改写旧条目正文-整条推翻才新建条目取代.md) 部分推翻直接改写旧条目正文，整条推翻才新建条目取代
+- 已取代或废弃的 25 条见 [adr/README.md](adr/README.md)
 
 ## 踩坑 · gotchas/（有效 7，共 8）
 
@@ -53,14 +53,14 @@
 - `hooks/hooks.json`：ADR-0032、ADR-0049、ADR-0050
 - `skills/docstrata/references/writing.md`：ADR-0048
 - `src/`
-  - `check.ts`：ADR-0051
+  - `check.ts`：ADR-0054
   - `cli.ts`：ADR-0036
-  - `commands.ts`：ADR-0035、ADR-0050、ADR-0051、ADR-0053
+  - `commands.ts`：ADR-0035、ADR-0050、ADR-0053
   - `config.ts`：ADR-0049
-  - `entries.ts`：ADR-0029、ADR-0051
+  - `entries.ts`：ADR-0029
   - `frontmatter.ts`：ADR-0029
-  - `hooks.ts`：ADR-0032、ADR-0049、ADR-0050
-  - `index-gen.ts`：ADR-0029、ADR-0051、ADR-0052
+  - `hooks.ts`：ADR-0032、ADR-0049、ADR-0050、ADR-0054
+  - `index-gen.ts`：ADR-0029、ADR-0052
   - `ledger.ts`：ADR-0053
   - `lint.ts`：ADR-0048、GOTCHA-0008
 - `test/migrate.test.ts`：ADR-0035

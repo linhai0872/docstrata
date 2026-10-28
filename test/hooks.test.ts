@@ -86,6 +86,19 @@ test('stop：作答后本轮已 record → 不提醒', () => {
   assert.equal(stopResult(repo, { transcript_path: repo.transcript(2, { reply: OPTIONS_REPLY }) }), null);
 });
 
+test('stop：作答后改写了已有条目正文 → 不提醒；只 verify 不算记录', () => {
+  const edited = startedRepo();
+  const file = 'docs/adr/0001-缓存策略.md';
+  edited.write(file, edited.read(file).replace('用 LRU。', '原为 LRU，改为 LFU：热点稳定。'));
+  assert.equal(stopResult(edited, { transcript_path: edited.transcript(2, { reply: OPTIONS_REPLY }) }), null);
+
+  const verified = startedRepo();
+  verified.write('src/a.ts', 'changed\n');
+  verified.run(['verify', 'ADR-0001']);
+  const r = stopResult(verified, { transcript_path: verified.transcript(2, { reply: OPTIONS_REPLY }) });
+  assert.ok(r?.hookSpecificOutput, '只 verify 时仍应提醒');
+});
+
 test('stop：只有上一条回复在请用户拍板时才提醒', () => {
   const repo = startedRepo();
   const cases: [string, boolean][] = [
