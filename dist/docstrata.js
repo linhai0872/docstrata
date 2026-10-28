@@ -137,7 +137,7 @@ var KINDS = Object.keys(KIND_INFO);
 var STATUSES = ["proposed", "accepted", "deprecated", "superseded"];
 var ACTIVE_STATUSES = /* @__PURE__ */ new Set(["proposed", "accepted"]);
 var FILE_RE = /^(\d{4})-(.+)\.md$/;
-var FIELD_ORDER = ["status", "superseded-by", "supersedes", "aliases", "sources", "sources-hash", "verified-at", "created"];
+var FIELD_ORDER = ["status", "superseded-by", "supersedes", "amended-by", "amends", "aliases", "sources", "sources-hash", "verified-at", "created"];
 function formatId(kind, num) {
   return `${KIND_INFO[kind].prefix}-${String(num).padStart(4, "0")}`;
 }
@@ -185,6 +185,8 @@ function parseEntry(kind, num, file, text) {
     aliases: asList(data.aliases),
     supersedes: asList(data.supersedes).map(normalizeRef),
     supersededBy: supersededBy ? normalizeRef(supersededBy) : "",
+    amends: asList(data.amends).map(normalizeRef),
+    amendedBy: asList(data["amended-by"]).map(normalizeRef),
     verifiedAt: asString(data["verified-at"]),
     sourcesHash: asString(data["sources-hash"])
   };
@@ -203,6 +205,10 @@ function resolveEntry(entries, ref) {
     if (byNum.length > 1) return { error: `\u7F16\u53F7 ${ref} \u6709\u6B67\u4E49\uFF1A${byNum.map((e) => e.id).join("\u3001")}` };
   }
   return { error: `\u627E\u4E0D\u5230\u6761\u76EE\uFF1A${ref}` };
+}
+function amendersOf(entries, e) {
+  const ids = /* @__PURE__ */ new Set([...e.amendedBy, ...entries.filter((x) => x.amends.includes(e.id)).map((x) => x.id)]);
+  return [...ids].sort();
 }
 function nextNumber(entries, kind) {
   return Math.max(0, ...entries.filter((e) => e.kind === kind).map((e) => e.num)) + 1;
@@ -329,9 +335,13 @@ function sourceHint(e) {
   const more = e.sources.length > 1 ? ` +${e.sources.length - 1}` : "";
   return ` \xB7 \`${e.sources[0]}\`${more}`;
 }
-function readmeLine(e) {
+function amendHint(entries, e) {
+  const by = amendersOf(entries, e);
+  return by.length ? ` \xB7 \u90E8\u5206\u4FEE\u8BA2\uFF1A${by.join("\u3001")}` : "";
+}
+function readmeLine(entries, e) {
   const name = e.file.split("/").pop();
-  const parts = [`[${e.id}](${name}) ${e.title || "\uFF08\u7F3A\u6807\u9898\uFF09"}`, e.status];
+  const parts = [`[${e.id}](${name}) ${e.title || "\uFF08\u7F3A\u6807\u9898\uFF09"}${amendHint(entries, e)}`, e.status];
   if (e.supersededBy) parts.push(`\u2192 ${e.supersededBy}`);
   if (e.aliases.length) parts.push(`\u522B\u540D ${e.aliases.join("\u3001")}`);
   return `- ${parts.join(" \xB7 ")}${sourceHint(e)}`;
@@ -340,7 +350,7 @@ function renderReadme(kind, entries) {
   const list2 = entries.filter((e) => e.kind === kind);
   const active = list2.filter((e) => ACTIVE_STATUSES.has(e.status)).length;
   if (list2.length === 0) return "\u6682\u65E0\u6761\u76EE\u3002";
-  return [`\u6709\u6548 ${active} \u6761\uFF0C\u5171 ${list2.length} \u6761\u3002`, "", ...list2.map(readmeLine)].join("\n");
+  return [`\u6709\u6548 ${active} \u6761\uFF0C\u5171 ${list2.length} \u6761\u3002`, "", ...list2.map((e) => readmeLine(entries, e))].join("\n");
 }
 function otherDocs(root) {
   const docs = [];
@@ -365,7 +375,7 @@ function renderIndex(root, entries) {
     out.push(`## ${label} \xB7 ${rel}/\uFF08\u6709\u6548 ${active.length}\uFF0C\u5171 ${all.length}\uFF09`, "");
     if (active.length === 0) out.push("\u6682\u65E0\u6709\u6548\u6761\u76EE\u3002");
     const shown = active.slice(-INDEX_CAP);
-    for (const e of shown) out.push(`- [${e.id}](${rel}/${e.file.split("/").pop()}) ${e.title}${sourceHint(e)}`);
+    for (const e of shown) out.push(`- [${e.id}](${rel}/${e.file.split("/").pop()}) ${e.title}${amendHint(entries, e)}${sourceHint(e)}`);
     if (active.length > shown.length) {
       out.push(`- \u53E6\u6709 ${active.length - shown.length} \u6761\u8F83\u65E9\u7684\u6709\u6548\u6761\u76EE\uFF0C\u89C1 [${rel}/README.md](${rel}/README.md)`);
     }
@@ -598,13 +608,14 @@ function runCheck(root, entries, inGit) {
   const errors = [];
   const warnings = [];
   const err = (file, rule, message) => errors.push({ level: "error", file, rule, message });
-  const warn = (file, rule, message) => warnings.push({ level: "warning", file, rule, message });
+  const warn = (file, rule, message, line) => warnings.push({ level: "warning", file, rule, message, line });
   const byId = /* @__PURE__ */ new Map();
   for (const e of entries) {
     const dup = byId.get(e.id);
     if (dup) err(e.file, "duplicate-id", `\u7F16\u53F7\u4E0E ${dup.file} \u91CD\u590D\uFF08${e.id}\uFF09\uFF0C\u6539\u5176\u4E2D\u4E00\u4E2A\u6587\u4EF6\u7684\u7F16\u53F7`);
     else byId.set(e.id, e);
   }
+  const allAliases = new Map(entries.flatMap((e) => e.aliases.map((a) => [a.toLowerCase(), e.id])));
   const aliasOwner = /* @__PURE__ */ new Map();
   for (const e of entries) {
     if (!e.title) err(e.file, "title", '\u7F3A\u5C11 "# \u6807\u9898" \u884C');
@@ -629,12 +640,45 @@ function runCheck(root, entries, inGit) {
     for (const prev of e.supersedes) {
       if (!byId.has(prev)) err(e.file, "supersede", `supersedes \u6307\u5411\u4E0D\u5B58\u5728\u7684 ${prev}`);
     }
+    for (const prev of e.amends) {
+      const old = byId.get(prev);
+      if (!old) err(e.file, "amend", `amends \u6307\u5411\u4E0D\u5B58\u5728\u7684 ${prev}`);
+      else if (!old.amendedBy.includes(e.id)) warn(old.file, "amend", `${e.id} \u7684 amends \u5217\u51FA\u4E86\u672C\u6761\uFF0C\u4F46\u672C\u6761 amended-by \u672A\u5217\u51FA ${e.id}`);
+    }
+    for (const next of e.amendedBy) {
+      const by = byId.get(next);
+      if (!by) err(e.file, "amend", `amended-by \u6307\u5411\u4E0D\u5B58\u5728\u7684 ${next}`);
+      else if (!by.amends.includes(e.id)) warn(e.file, "amend", `amended-by \u5217\u51FA\u4E86 ${next}\uFF0C\u4F46 ${next} \u7684 amends \u672A\u5217\u51FA\u672C\u6761`);
+    }
     if (inGit && e.sources.length && ACTIVE_STATUSES.has(e.status) && matchFiles(root, e.sources).length === 0) {
       warn(e.file, "sources", `sources \u6CA1\u6709\u5339\u914D\u5230\u4EFB\u4F55\u6587\u4EF6\uFF1A${e.sources.join(", ")}`);
     }
     const text = readFileSync4(join5(root, e.file), "utf8");
     const offset = text.split("\n").length - e.body.split("\n").length;
     warnings.push(...lintProse(e.file, e.body.replace(/^#\s+.*$/m, ""), { maxLines: MAX_LINES[e.kind], lineOffset: offset }));
+    if (ACTIVE_STATUSES.has(e.status)) {
+      const fix = "\u63A8\u7FFB\u5B83\u7684\u6761\u76EE\u4E0A\u7528 amends \u6307\u5411\u672C\u6761\uFF08record --amends\uFF09\uFF0C\u5E76\u5220\u6389\u8FD9\u53E5\u6CE8\u91CA";
+      const later = /* @__PURE__ */ new Set();
+      let firstLine = 0;
+      e.body.split("\n").forEach((raw, i) => {
+        const line = raw.replace(/`[^`]*`/g, "");
+        if (line.includes("[\u8FC7\u671F]")) {
+          warn(e.file, "stale-note", `\u6709\u6548\u6761\u76EE\u6B63\u6587\u91CC\u6709 [\u8FC7\u671F] \u6CE8\u91CA\uFF1A\u8BFB\u8005\u53EA\u770B\u6807\u9898\u4F1A\u8BEF\u4EE5\u4E3A\u6574\u6761\u4ECD\u6210\u7ACB\u3002${fix}`, offset + i + 1);
+          return;
+        }
+        for (const ref of entryRefs(line, allAliases)) {
+          const target = byId.get(ref);
+          if (target && target.kind === e.kind && target.num > e.num && !later.has(ref)) {
+            later.add(ref);
+            firstLine ||= offset + i + 1;
+          }
+        }
+      });
+      if (later.size) {
+        const ids = [...later].join("\u3001");
+        warn(e.file, "stale-note", `\u6B63\u6587\u5F15\u7528\u4E86\u66F4\u665A\u7684\u6761\u76EE ${ids}\uFF1A\u6761\u76EE\u5199\u4E0B\u65F6\u4E0D\u77E5\u9053\u4E4B\u540E\u7684\u51B3\u7B56\uFF0C\u8FD9\u591A\u534A\u662F\u4E8B\u540E\u8865\u7684\u8BF4\u660E\u3002\u82E5\u5B83\u4EEC\u6539\u53D8\u4E86\u672C\u6761\u7ED3\u8BBA\uFF0C${fix}\uFF1B\u82E5\u53EA\u662F\u8865\u7684\u6307\u9488\uFF0C\u5220\u6389\u5B83\uFF0C\u7531\u65B0\u6761\u76EE\u5F15\u7528\u672C\u6761`, firstLine);
+      }
+    }
   }
   for (const e of entries) {
     const seen = /* @__PURE__ */ new Set([e.id]);
@@ -657,11 +701,17 @@ function runCheck(root, entries, inGit) {
     }
   }
   if (inGit) {
-    for (const r of brokenLinks(root)) {
-      warnings.push({ level: "warning", file: r.file, line: r.line, rule: "broken-link", message: `\u94FE\u63A5\u6307\u5411\u4E0D\u5B58\u5728\u7684\u6587\u4EF6\uFF1A${r.text}` });
-    }
+    for (const r of brokenLinks(root)) warn(r.file, "broken-link", `\u94FE\u63A5\u6307\u5411\u4E0D\u5B58\u5728\u7684\u6587\u4EF6\uFF1A${r.text}`, r.line);
   }
   return { entries, freshness: freshnessMap(root, entries, inGit), errors, warnings };
+}
+function entryRefs(line, aliases) {
+  const refs = [...line.matchAll(/\b(?:ADR|GOTCHA)-\d{4}\b/g)].map((m) => m[0]);
+  for (const m of line.matchAll(/[A-Za-z][\w.-]*\d/g)) {
+    const owner = aliases.get(m[0].toLowerCase());
+    if (owner) refs.push(owner);
+  }
+  return refs;
 }
 function proseDocs(root) {
   const dir = join5(root, "docs");
@@ -681,7 +731,7 @@ function formatReport(r, inGit) {
   const pick = (f) => r.entries.filter((e) => r.freshness.get(e.id) === f);
   const entryLine = (e) => `${e.id} ${e.title} \xB7 ${e.file}`;
   section("\u9519\u8BEF", r.errors.map((i) => `${loc(i)}  ${i.message}`));
-  section("\u8FC7\u671F \u2014 \u590D\u6838\u540E\u8FD0\u884C docstrata verify <id>\uFF1B\u5DF2\u4E0D\u6210\u7ACB\u5219 record --supersedes <id> \u53D6\u4EE3", pick("stale").map(entryLine));
+  section("\u8FC7\u671F \u2014 \u590D\u6838\u540E\u8FD0\u884C docstrata verify <id>\uFF1B\u6574\u6761\u4E0D\u6210\u7ACB\u7528 record --supersedes <id> \u53D6\u4EE3\uFF0C\u90E8\u5206\u4E0D\u6210\u7ACB\u7528 record --amends <id>", pick("stale").map(entryLine));
   section("\u672A\u6838\u5B9E \u2014 \u6709 sources \u4F46\u6CA1\u6709\u6838\u5B9E\u8BB0\u5F55\uFF0C\u590D\u6838\u540E\u8FD0\u884C docstrata verify <id>", pick("unverified").map(entryLine));
   const noSources = pick("no-sources");
   if (noSources.length) lines.push("", `\u65E0 sources\uFF0C\u4E0D\u53C2\u4E0E\u8FC7\u671F\u68C0\u6D4B\uFF08${noSources.length}\uFF09\uFF1A${noSources.map((e) => e.id).join("\u3001")}`);
@@ -782,6 +832,13 @@ function record(root, a) {
     }
     replaced.push(r.entry);
   }
+  const amended = [];
+  for (const ref of a.amends) {
+    const r = resolveEntry(entries, ref);
+    if ("error" in r) throw new UserError(r.error);
+    if (!ACTIVE_STATUSES.has(r.entry.status)) throw new UserError(`${r.entry.id} \u72B6\u6001\u662F ${r.entry.status}\uFF0C\u5DF2\u5931\u6548\uFF0C\u4E0D\u9700\u8981\u518D\u4FEE\u8BA2`);
+    amended.push(r.entry);
+  }
   for (const alias of a.aliases) {
     const r = resolveEntry(entries, alias);
     if ("entry" in r) throw new UserError(`\u522B\u540D ${alias} \u5DF2\u88AB ${r.entry.id} \u4F7F\u7528`);
@@ -792,6 +849,7 @@ function record(root, a) {
   const data = {
     status,
     supersedes: replaced.map((e) => e.id),
+    amends: amended.map((e) => e.id),
     aliases: a.aliases,
     sources: a.sources,
     ...verifiedFields(root, a.sources),
@@ -800,8 +858,10 @@ function record(root, a) {
   mkdirSync3(join7(root, KIND_INFO[kind].dir), { recursive: true });
   writeFileSync4(join7(root, file), renderNewEntry(data, title, body));
   for (const e of replaced) updateFrontmatter(root, e, { status: "superseded", "superseded-by": id });
+  for (const e of amended) updateFrontmatter(root, e, { "amended-by": [...e.amendedBy, id] });
   const lines = [`\u5DF2\u8BB0\u5F55 ${id}\uFF1A${file}`];
   if (replaced.length) lines.push(`\u5DF2\u6807\u8BB0\u4E3A superseded\uFF1A${replaced.map((e) => e.id).join("\u3001")}`);
+  if (amended.length) lines.push(`\u5DF2\u5728 ${amended.map((e) => e.id).join("\u3001")} \u8BB0\u4E0B\u88AB ${id} \u90E8\u5206\u4FEE\u8BA2\uFF08\u65E7\u6761\u76EE\u4ECD\u6709\u6548\uFF0C\u6B63\u6587\u4E0D\u6539\uFF09`);
   if (a.sources.length === 0) lines.push("\u63D0\u793A\uFF1A\u6CA1\u6709 --sources\uFF0C\u8FD9\u6761\u4E0D\u53C2\u4E0E\u8FC7\u671F\u68C0\u6D4B\u3002\u5BF9\u5E94\u4EE3\u7801\u660E\u786E\u65F6\u8865\u4E0A\uFF1Adocstrata verify " + id + ' --sources "<glob>"');
   else if (isGitRepo(root) && matchFiles(root, a.sources).length === 0) lines.push(`\u63D0\u793A\uFF1Asources \u6CA1\u6709\u5339\u914D\u5230\u4EFB\u4F55\u6587\u4EF6\uFF1A${a.sources.join(", ")}`);
   lines.push(...changedLine(rebuildIndexes(root, loadEntries(root))));
@@ -940,7 +1000,7 @@ var INJECT_MAX = 9e3;
 var RULE = [
   "\u89C4\u5219\uFF1A\u7528\u6237\u62CD\u677F\u4E00\u4E2A\u53D6\u820D\u3001\u6216\u4F60\u8E29\u5230\u4E00\u4E2A\u4EE3\u7801\u91CC\u770B\u4E0D\u51FA\u6765\u7684\u5751\u65F6\uFF0C\u5F53\u573A\u8FD0\u884C",
   '`docstrata record decision|gotcha --title "<\u6807\u9898>" --sources "<glob>"`\uFF0C\u6B63\u6587\u4ECE stdin \u4F20\u5165\uFF08\u5199\u6CD5\u89C1 docstrata skill\uFF09\u3002',
-  "\u6539\u52A8\u67D0\u6761\u76EE sources \u8986\u76D6\u7684\u4EE3\u7801\u540E\u590D\u6838\u8BE5\u6761\u76EE\uFF1A\u4ECD\u6210\u7ACB\u8FD0\u884C `docstrata verify <id>`\uFF1B\u5DF2\u4E0D\u6210\u7ACB\u7528 `record --supersedes <id>` \u5199\u65B0\u6761\u76EE\u53D6\u4EE3\u3002"
+  "\u6539\u52A8\u67D0\u6761\u76EE sources \u8986\u76D6\u7684\u4EE3\u7801\u540E\u590D\u6838\u8BE5\u6761\u76EE\uFF1A\u4ECD\u6210\u7ACB\u8FD0\u884C `docstrata verify <id>`\uFF1B\u4E0D\u6210\u7ACB\u7528 `record --supersedes <id>` \u5199\u65B0\u6761\u76EE\u53D6\u4EE3\uFF0C\u53EA\u6709\u90E8\u5206\u4E0D\u6210\u7ACB\u7528 `--amends <id>`\u3002"
 ].join("\n");
 function projectRoot(input) {
   const cwd = input.cwd || process.cwd();
@@ -1068,7 +1128,7 @@ function stop(input) {
   if (newlyStale.length) {
     const list2 = entries.filter((e) => newlyStale.includes(e.id)).map((e) => `${e.id} ${e.title}\uFF08${e.file}\uFF09`);
     items.push(
-      `\u672C\u4F1A\u8BDD\u7684\u6539\u52A8\u8BA9\u8FD9\u4E9B\u6761\u76EE\u8FC7\u671F\uFF1A${list2.join("\uFF1B")}\u3002\u9010\u6761\u6253\u5F00\u590D\u6838\uFF1A\u4ECD\u6210\u7ACB\u8FD0\u884C \`docstrata verify <id>\`\uFF1B\u5DF2\u4E0D\u6210\u7ACB\u7528 \`docstrata record ... --supersedes <id>\` \u5199\u65B0\u6761\u76EE\u53D6\u4EE3\u3002`
+      `\u672C\u4F1A\u8BDD\u7684\u6539\u52A8\u8BA9\u8FD9\u4E9B\u6761\u76EE\u8FC7\u671F\uFF1A${list2.join("\uFF1B")}\u3002\u9010\u6761\u6253\u5F00\u590D\u6838\uFF1A\u4ECD\u6210\u7ACB\u8FD0\u884C \`docstrata verify <id>\`\uFF1B\u4E0D\u6210\u7ACB\u7528 \`docstrata record ... --supersedes <id>\` \u5199\u65B0\u6761\u76EE\u53D6\u4EE3\uFF0C\u53EA\u6709\u90E8\u5206\u4E0D\u6210\u7ACB\u7528 \`--amends <id>\`\u3002`
     );
     state.notified.push(...newlyStale);
   }
@@ -1089,8 +1149,8 @@ function stop(input) {
 var HELP = `docstrata \u2014 \u9879\u76EE\u7EA7 context \u7BA1\u7406\uFF1A\u51B3\u7B56\u4E0E\u8E29\u5751\u4E00\u6761\u4E00\u4E2A\u6587\u4EF6\uFF0C\u7531\u786E\u5B9A\u6027\u68C0\u67E5\u4FDD\u6301\u65B0\u9C9C\u3002
 
 agent \u65E5\u5E38\uFF1A
-  record decision|gotcha --title "<\u6807\u9898>" [--sources "<glob>"] [--supersedes <id>] [--alias <\u65E7\u7F16\u53F7>]
-                         \u6B63\u6587\u4ECE stdin \u4F20\u5165
+  record decision|gotcha --title "<\u6807\u9898>" [--sources "<glob>"] [--supersedes <id>] [--amends <id>] [--alias <\u65E7\u7F16\u53F7>]
+                         \u6B63\u6587\u4ECE stdin \u4F20\u5165\uFF1B--supersedes \u6574\u6761\u53D6\u4EE3\uFF0C--amends \u90E8\u5206\u4FEE\u8BA2\uFF08\u65E7\u6761\u76EE\u4ECD\u6709\u6548\uFF09
   verify <id>... [--sources "<glob>"]    \u590D\u6838\u8FC7\u671F\u6761\u76EE\u540E\u5237\u65B0\u6838\u5B9E\u8BB0\u5F55
 
 \u7528\u6237\u5076\u5C14\uFF1A
@@ -1173,6 +1233,7 @@ function main(argv) {
         body: readStdin(),
         sources: list(args, "sources"),
         supersedes: list(args, "supersedes"),
+        amends: list(args, "amends"),
         aliases: list(args, "alias"),
         slug: one(args, "slug"),
         status: one(args, "status")

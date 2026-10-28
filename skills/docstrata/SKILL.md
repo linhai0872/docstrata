@@ -33,7 +33,8 @@ EOF
 - **gotcha 正文**：现象、原因、正确做法，各一段。
 - **一条一事**：一个决策或一个坑记一条。同一模块的多个坑也分开记，不按主题合并：合并后 sources 变宽，任何一处改动都会让整条过期，读者也找不到具体的坑。
 - **`--sources`**：这条结论约束哪些代码，写相对仓库根的 glob，多个用逗号分隔。这些文件内容一变，CLI 就判定条目过期。范围要窄：写 `src/session/store.ts`，不写 `src/**`。没有对应代码的取舍（产品方向、流程约定）不写 sources。
-- **`--supersedes <id>`**：新结论推翻旧条目时用，旧条目自动改为 superseded。
+- **`--supersedes <id>`**：新结论整条推翻旧条目时用，旧条目自动改为 superseded。
+- **`--amends <id>`**：新结论只推翻旧条目的一部分时用。旧条目仍有效、正文不改，INDEX 在它那一行显示"部分修订"。
 - **`--alias <旧编号>`**：迁移时保留旧编号，例如 `D12`。
 - 记录后读 CLI 输出的写作提示，按 [references/writing.md](references/writing.md) 修正条目文件。
 
@@ -46,7 +47,7 @@ Matt domain-modeling 写的 ADR 与 docstrata 的决策条目在同一目录、�
 打开条目，对照当前代码判断结论是否仍然成立：
 
 - **仍成立**（改动没碰到结论）：`docstrata verify <id>`。sources 范围不准时加 `--sources` 修正。
-- **不成立**：和用户确认新结论，再 `docstrata record ... --supersedes <id>`。不改旧条目正文。
+- **不成立**：和用户确认新结论，再 `docstrata record ... --supersedes <id>`；只有一部分不成立时用 `--amends <id>`。都不改旧条目正文。
 - **判断不了**：问用户。不为了消掉提示而 verify。
 
 ## 拍板提醒

@@ -1,5 +1,6 @@
 ---
 status: accepted
+amended-by: [ADR-0013]
 aliases: [D4]
 verified-at: d2db2c7
 created: 2026-10-28
@@ -11,7 +12,7 @@ created: 2026-10-28
 
 各层 completeness contract：
 
-- PRD：定位 · 目标用户 · 价值主张与优先级原则 · 功能范围 · 非目标 · roadmap（D13 新增）
+- PRD：定位 · 目标用户 · 价值主张与优先级原则 · 功能范围 · 非目标 · roadmap
 - Wiki：系统存在的理由 · 目标用户 · 核心能力边界 · 关键概念 · 如何上手
 - Requirements：原始需求意图 · 共识约定 · 开发计划 · 关键取舍
 - Knowledge：原始材料来源 · 业务规则提炼 · 分类索引

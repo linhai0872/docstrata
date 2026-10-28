@@ -1,5 +1,6 @@
 ---
 status: accepted
+amended-by: [ADR-0030]
 aliases: [D15]
 verified-at: d2db2c7
 created: 2026-10-28
@@ -14,5 +15,3 @@ grill-with-docs 的 ADR 结构（上下文/决策/备选/后果）好用，但"A
 否决再引入 BDR（业务决策记录）等术语做分类：多一层黑话，收益为零。编号 + 四段骨够用。
 
 后果：compact 折叠决策时保留编号，删了会断引用；去掉的是术语，不是编号。
-
-[过期] 见 ADR-0030：编号格式由 `D1` 过渡到 ADR 的 `0001`，handle 以别名延续。

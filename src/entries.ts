@@ -29,12 +29,14 @@ export interface Entry {
   aliases: string[];
   supersedes: string[];
   supersededBy: string;
+  amends: string[]; // 本条部分修订的旧条目，旧条目仍有效
+  amendedBy: string[];
   verifiedAt: string;
   sourcesHash: string;
 }
 
 const FILE_RE = /^(\d{4})-(.+)\.md$/;
-const FIELD_ORDER = ['status', 'superseded-by', 'supersedes', 'aliases', 'sources', 'sources-hash', 'verified-at', 'created'];
+const FIELD_ORDER = ['status', 'superseded-by', 'supersedes', 'amended-by', 'amends', 'aliases', 'sources', 'sources-hash', 'verified-at', 'created'];
 
 export function formatId(kind: Kind, num: number): string {
   return `${KIND_INFO[kind].prefix}-${String(num).padStart(4, '0')}`;
@@ -88,6 +90,8 @@ function parseEntry(kind: Kind, num: number, file: string, text: string): Entry 
     aliases: asList(data.aliases),
     supersedes: asList(data.supersedes).map(normalizeRef),
     supersededBy: supersededBy ? normalizeRef(supersededBy) : '',
+    amends: asList(data.amends).map(normalizeRef),
+    amendedBy: asList(data['amended-by']).map(normalizeRef),
     verifiedAt: asString(data['verified-at']),
     sourcesHash: asString(data['sources-hash']),
   };
@@ -109,6 +113,12 @@ export function resolveEntry(entries: Entry[], ref: string): Resolution {
     if (byNum.length > 1) return { error: `编号 ${ref} 有歧义：${byNum.map((e) => e.id).join('、')}` };
   }
   return { error: `找不到条目：${ref}` };
+}
+
+// 部分修订了 e 的条目：两端字段取并集，单边漏写时显示也不丢。
+export function amendersOf(entries: Entry[], e: Entry): string[] {
+  const ids = new Set([...e.amendedBy, ...entries.filter((x) => x.amends.includes(e.id)).map((x) => x.id)]);
+  return [...ids].sort();
 }
 
 export function nextNumber(entries: Entry[], kind: Kind): number {

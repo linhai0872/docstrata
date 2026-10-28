@@ -4,16 +4,16 @@
 
 <!-- docstrata:begin 以下由 docstrata index 生成，手改会被覆盖 -->
 
-## 决策 · adr/（有效 26，共 50）
+## 决策 · adr/（有效 27，共 51）
 
-- [ADR-0003](adr/0003-grill-触发条件-缺口驱动.md) grill 触发条件：缺口驱动
-- [ADR-0004](adr/0004-grill-动态提问-契约维度稳定-问题临场算.md) grill 动态提问：契约维度稳定，问题临场算
+- [ADR-0003](adr/0003-grill-触发条件-缺口驱动.md) grill 触发条件：缺口驱动 · 部分修订：ADR-0022
+- [ADR-0004](adr/0004-grill-动态提问-契约维度稳定-问题临场算.md) grill 动态提问：契约维度稳定，问题临场算 · 部分修订：ADR-0013
 - [ADR-0008](adr/0008-固定骨架-自由内容.md) 固定骨架 + 自由内容
 - [ADR-0009](adr/0009-knowledge-层只整理已有材料-不编造业务规则.md) knowledge 层只整理已有材料，不编造业务规则
 - [ADR-0010](adr/0010-信息质量问题走统一方法论-不逐个打补丁.md) 信息质量问题走统一方法论，不逐个打补丁
-- [ADR-0013](adr/0013-新增-prd-层-产品主张-前瞻-intent.md) 新增 prd 层：产品主张，前瞻 intent
+- [ADR-0013](adr/0013-新增-prd-层-产品主张-前瞻-intent.md) 新增 prd 层：产品主张，前瞻 intent · 部分修订：ADR-0026
 - [ADR-0014](adr/0014-新增-compact-横切收缩操作-手动触发.md) 新增 compact 横切收缩操作，手动触发
-- [ADR-0015](adr/0015-决策记录去黑话-保留四段骨-编号当-handle.md) 决策记录去黑话：保留四段骨，编号当 handle
+- [ADR-0015](adr/0015-决策记录去黑话-保留四段骨-编号当-handle.md) 决策记录去黑话：保留四段骨，编号当 handle · 部分修订：ADR-0030
 - [ADR-0019](adr/0019-skill-更名为-docstrata-命令-docstrata.md) skill 更名为 docstrata，命令 /docstrata
 - [ADR-0022](adr/0022-grill-默认-frontier-轮次-可配置逐个.md) grill 默认 frontier 轮次，可配置逐个
 - [ADR-0026](adr/0026-核心收敛到决策-踩坑-按代码能否推出裁层.md) 核心收敛到决策 + 踩坑，按代码能否推出裁层
@@ -32,6 +32,7 @@
 - [ADR-0048](adr/0048-写作规范分三层-写什么-怎么写-写完读者测试.md) 写作规范分三层：写什么、怎么写、写完读者测试 · `skills/docstrata/references/writing.md` +1
 - [ADR-0049](adr/0049-stop-hook-每轮触发-新过期条目拦一次-拍板未记录提醒一次.md) Stop hook 每轮触发：新过期条目拦一次，拍板未记录提醒一次 · `src/hooks.ts` +2
 - [ADR-0050](adr/0050-决策当场记录-record-注入规则-拍板时刻提醒.md) 决策当场记录：record + 注入规则 + 拍板时刻提醒 · `src/hooks.ts` +2
+- [ADR-0051](adr/0051-部分推翻用-amends-指向旧条目-旧条目保持有效-正文不改.md) 部分推翻用 amends 指向旧条目，旧条目保持有效、正文不改 · `src/entries.ts` +3
 - 已取代或废弃的 24 条见 [adr/README.md](adr/README.md)
 
 ## 踩坑 · gotchas/（有效 7，共 8）

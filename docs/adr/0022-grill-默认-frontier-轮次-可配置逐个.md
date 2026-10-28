@@ -1,5 +1,6 @@
 ---
 status: accepted
+amends: [ADR-0003]
 aliases: [D22]
 verified-at: d2db2c7
 created: 2026-10-28

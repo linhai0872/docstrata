@@ -1,8 +1,8 @@
 ---
 status: accepted
 sources: [src/hooks.ts, src/config.ts, hooks/hooks.json]
-sources-hash: 0708788916f7
-verified-at: 3574004
+sources-hash: e2931213f8c5
+verified-at: 169a79c
 created: 2026-10-28
 ---
 
@@ -16,7 +16,7 @@ Stop hook 在每轮回复结束都会触发，不是会话结束才触发。两�
 
 放行条件：subagent 内（输入带 `agent_id`）、`stop_hook_active` 为真、项目未 init、`stopHook: off`。`stop_hook_active` 为真时仍更新状态，续接回合里记的条目不会抵消下一轮的提醒。`stopHook: report` 时只提示用户，不让模型续接。hook 出错一律放行。
 
-否决"每 4 轮拦一次让模型自查漏记"（原提案）：业内没有周期性打断主会话的先例，模型例行自查易敷衍，理由见 ADR-0050。否决"会话结束拦一次"：Stop 没有会话结束语义。
+否决"每 4 轮拦一次让模型自查漏记"（原提案）：业内没有周期性打断主会话的先例，模型例行自查易敷衍。否决"会话结束拦一次"：Stop 没有会话结束语义。
 
 已知盲区：用户没被提问就主动拍板时，本规则抓不到，只靠会话开始注入的规则；第 2 期的会话边界候选提取兜底。
 

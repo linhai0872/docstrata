@@ -7,8 +7,8 @@ import { sessionStart, stop, type HookInput } from './hooks.ts';
 const HELP = `docstrata — 项目级 context 管理：决策与踩坑一条一个文件，由确定性检查保持新鲜。
 
 agent 日常：
-  record decision|gotcha --title "<标题>" [--sources "<glob>"] [--supersedes <id>] [--alias <旧编号>]
-                         正文从 stdin 传入
+  record decision|gotcha --title "<标题>" [--sources "<glob>"] [--supersedes <id>] [--amends <id>] [--alias <旧编号>]
+                         正文从 stdin 传入；--supersedes 整条取代，--amends 部分修订（旧条目仍有效）
   verify <id>... [--sources "<glob>"]    复核过期条目后刷新核实记录
 
 用户偶尔：
@@ -103,6 +103,7 @@ function main(argv: string[]): Output | null {
         body: readStdin(),
         sources: list(args, 'sources'),
         supersedes: list(args, 'supersedes'),
+        amends: list(args, 'amends'),
         aliases: list(args, 'alias'),
         slug: one(args, 'slug'),
         status: one(args, 'status'),

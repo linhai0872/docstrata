@@ -30,7 +30,7 @@ const INJECT_MAX = 9000;
 const RULE = [
   '规则：用户拍板一个取舍、或你踩到一个代码里看不出来的坑时，当场运行',
   '`docstrata record decision|gotcha --title "<标题>" --sources "<glob>"`，正文从 stdin 传入（写法见 docstrata skill）。',
-  '改动某条目 sources 覆盖的代码后复核该条目：仍成立运行 `docstrata verify <id>`；已不成立用 `record --supersedes <id>` 写新条目取代。',
+  '改动某条目 sources 覆盖的代码后复核该条目：仍成立运行 `docstrata verify <id>`；不成立用 `record --supersedes <id>` 写新条目取代，只有部分不成立用 `--amends <id>`。',
 ].join('\n');
 
 function projectRoot(input: HookInput): string | null {
@@ -189,7 +189,7 @@ export function stop(input: HookInput): StopResult {
   if (newlyStale.length) {
     const list = entries.filter((e) => newlyStale.includes(e.id)).map((e) => `${e.id} ${e.title}（${e.file}）`);
     items.push(
-      `本会话的改动让这些条目过期：${list.join('；')}。逐条打开复核：仍成立运行 \`docstrata verify <id>\`；已不成立用 \`docstrata record ... --supersedes <id>\` 写新条目取代。`,
+      `本会话的改动让这些条目过期：${list.join('；')}。逐条打开复核：仍成立运行 \`docstrata verify <id>\`；不成立用 \`docstrata record ... --supersedes <id>\` 写新条目取代，只有部分不成立用 \`--amends <id>\`。`,
     );
     state.notified.push(...newlyStale);
   }

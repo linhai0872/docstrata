@@ -32,13 +32,14 @@ test('写作 lint：合规写法不报', () => {
     'A',
     [
       '选 Postgres [推断]：负载可能翻倍 [推断]。',
-      '旧接口 [过期] 见 ADR-0002。',
       '[链接文字](https://example.com) 与 `代码里的 进行处理 等`。',
       '```',
       '代码块里 可能、等等 都不查',
       '```',
     ].join('\n'),
   );
+  // [过期] 是手写文档里的合法标注；条目里的 [过期] 由 stale-note 另行处理。
+  repo.write('docs/prd.md', '# PRD\n\n旧接口 [过期] 见 ADR-0002。\n');
   assert.deepEqual(rules(repo), []);
 });
 

@@ -2,8 +2,8 @@
 status: accepted
 aliases: [D36]
 sources: [src/cli.ts]
-sources-hash: 9384be0fe12e
-verified-at: fa382e4
+sources-hash: c1abb92bee00
+verified-at: 169a79c
 created: 2026-10-28
 ---
 
