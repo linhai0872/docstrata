@@ -96,6 +96,15 @@ test('check 报告取代链成环、指向不存在的条目、编号重复', ()
   assert.match(r.stdout, /编号与 .* 重复/);
 });
 
+test('--cwd 指定项目目录', () => {
+  const repo = new Repo();
+  const other = new Repo({ init: false });
+  const r = other.run(['record', 'decision', '--title', 'A', '--cwd', repo.root], 'a。');
+  assert.equal(r.code, 0, r.stderr);
+  assert.ok(existsSync(join(repo.root, 'docs/adr/0001-a.md')));
+  assert.ok(!existsSync(join(other.root, 'docs/adr')));
+});
+
 test('非 git 目录：record 可用，check 跳过过期检测', () => {
   const repo = new Repo({ git: false });
   assert.equal(repo.record('gotcha', 'G', 'g。', '--sources', 'src/**').code, 0);

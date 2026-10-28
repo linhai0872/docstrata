@@ -933,7 +933,10 @@ agent \u65E5\u5E38\uFF1A
   migrate [--archive <\u6587\u4EF6>...] [--force]   \u65E7 context \u8FC1\u79FB\u8BA1\u5212 / \u5F52\u6863\u5DF2\u8FC1\u79FB\u6587\u4EF6
 
 hooks \u8C03\u7528\uFF1A
-  hook session-start|stop  \u8BFB Claude Code hook \u7684 stdin JSON`;
+  hook session-start|stop  \u8BFB Claude Code hook \u7684 stdin JSON
+
+\u901A\u7528\u53C2\u6570\uFF1A
+  --cwd <\u76EE\u5F55>             \u5728\u6307\u5B9A\u76EE\u5F55\u6240\u5728\u7684\u9879\u76EE\u4E0A\u6267\u884C\uFF08\u9ED8\u8BA4\u5F53\u524D\u76EE\u5F55\uFF09`;
 var BOOLEAN_FLAGS = /* @__PURE__ */ new Set(["json", "force", "help"]);
 function parseArgs(argv) {
   const positional = [];
@@ -993,7 +996,8 @@ function main(argv) {
     runHook(rest[0]);
     return null;
   }
-  const root = repoRoot(process.cwd()) ?? process.cwd();
+  const cwd = one(args, "cwd") ?? process.cwd();
+  const root = repoRoot(cwd) ?? cwd;
   switch (cmd) {
     case "record":
       return record(root, {

@@ -18,7 +18,10 @@ agent 日常：
   migrate [--archive <文件>...] [--force]   旧 context 迁移计划 / 归档已迁移文件
 
 hooks 调用：
-  hook session-start|stop  读 Claude Code hook 的 stdin JSON`;
+  hook session-start|stop  读 Claude Code hook 的 stdin JSON
+
+通用参数：
+  --cwd <目录>             在指定目录所在的项目上执行（默认当前目录）`;
 
 interface Args {
   positional: string[];
@@ -90,7 +93,8 @@ function main(argv: string[]): Output | null {
     runHook(rest[0]);
     return null;
   }
-  const root = repoRoot(process.cwd()) ?? process.cwd();
+  const cwd = one(args, 'cwd') ?? process.cwd();
+  const root = repoRoot(cwd) ?? cwd;
   switch (cmd) {
     case 'record':
       return record(root, {
