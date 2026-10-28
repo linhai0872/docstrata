@@ -5,16 +5,16 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green" alt="License"></a>
   <img src="https://img.shields.io/badge/Agent_Skills-compatible-blue" alt="Agent Skills">
-  <img src="https://img.shields.io/badge/Claude_Code-skill-orange" alt="Claude Code">
+  <img src="https://img.shields.io/badge/Claude_Code-plugin-orange" alt="Claude Code">
 </p>
 
 <p align="center">
   English | <a href="README.md">中文</a>
 </p>
 
-<h1 align="center">docstrata — layered context management for coding agents</h1>
+<h1 align="center">docstrata — project-level context management for coding agents</h1>
 
-<p align="center">Layered context that persists across sessions, so agents stop re-learning your project from scratch.</p>
+<p align="center">Record the decisions you make and the pitfalls you hit as entries, on the spot. Deterministic checks keep them recorded, fresh, and in front of the agent.</p>
 
 ---
 
@@ -26,103 +26,111 @@ Every new agent session starts cold. The agent doesn't know why you chose archit
 
 Most developers manage context by hand — a `CONTEXT.md` here, some ADRs there, maybe a shared doc. It works until the project grows. Human memory fades with time and blurs with volume. Three weeks later you can't recall the reasoning; three months later you forgot the decision existed.
 
-I couldn't find a tool that handled structured, layered project context management well. Existing approaches were too lightweight — a single flat file can't capture the different *kinds* of knowledge a real project accumulates. So I built one.
+Prompting the agent to "remember to write docs" doesn't hold up either: the bigger the project, the more steps the model skips, and whatever does get written silently goes stale as the code moves.
 
 ---
 
 ## How docstrata Thinks About It
 
-### Structured memory over manual notes
+### Only record what the code can't tell you
 
-Project knowledge naturally splits by kind: product intent, historical decisions, domain knowledge, codebase structure, engineering lessons learned. Mixing them in one file makes everything harder to find — for you and for agents.
+Things the code already shows (directory layout, module relationships, tech stack) don't need restating: research found that context files redundant with the code don't improve agent success and add about 20% cost ([arXiv:2602.11988](https://arxiv.org/abs/2602.11988)). docstrata manages two kinds of context the code can't reveal:
 
-docstrata gives each kind its own layer, with a clear audience and purpose. The layered design draws from long-term memory classification in cognitive architecture research ([CoALA](https://arxiv.org/abs/2309.02427)): episodic memory (decisions, what happened), semantic memory (domain knowledge, codebase structure), procedural memory (engineering lessons, what works).
+- **Decisions**: trade-offs you settled, plus the rejected options and why.
+- **Gotchas**: pitfalls the next agent would hit again: misleading symptoms, non-obvious behavior of external systems.
 
-### Grill: small input, big output
+### Determinism first
 
-When docstrata generates a layer, it first explores everything it can find on its own — code structure, existing docs, configs, git history. Questions that can be answered by looking, it answers by looking.
+Anything code can decide is not left to the model: numbering, indexing, validation, and staleness detection are done by the CLI; hooks inject the index at session start and check for stale or unrecorded entries at the end of each turn. The model only does what needs judgment: what is worth recording, how to write it, and whether a stale entry still holds.
 
-Only the questions that require *your* judgment get asked. These are decisions: trade-offs, priorities, constraints only you know. The grill mechanism batches these into frontier rounds — each round surfaces all unlocked questions at once, typically done in 3–5 rounds. Small input from you, large output from the system.
+### Record on the spot
 
-### Simplicity
-
-A useful tool shouldn't require learning a framework first. docstrata has layers because context naturally has layers. It has a grill because some knowledge lives only in your head. Beyond that, it stays out of your way.
+A decision is written down the moment it is made, not recalled at the end of the session. Any form of discussion counts: grilling, design review, or an offhand "let's use X".
 
 ---
 
-## What docstrata Does
-
-docstrata is the structured memory for your project. It covers context that humans need (product intent, business knowledge, historical decisions) and context that coding agents need (codebase structure, module relationships, engineering pitfalls) — in the same system.
+## How It Works
 
 ```
-prd → requirements → knowledge → [wiki, repo-wiki] → dev → index
-                                    ↑ parallel, independent
+Session start  SessionStart hook → inject rules + docs/INDEX.md + stale entries
+During         you decide / agent hits a gotcha → docstrata record decision|gotcha (one step: write, number, reindex)
+End of turn    Stop hook → did this session make an entry stale? time for a periodic self-check? → block once for the agent to handle
 ```
 
-| Layer | Output | Content | Audience |
-|---|---|---|---|
-| **prd** | `docs/prd.md` | Product intent: positioning, value, roadmap | Internal team |
-| **requirements** | `docs/requirements.md` | Requirements consensus + key decisions | PM + developers |
-| **knowledge** | `docs/knowledge/knowledge.md` | Domain materials index + Glossary | Everyone |
-| **wiki** | `docs/wiki.md` | System overview (business language) | Everyone incl. business |
-| **repo-wiki** | `docs/repo-wiki.md` | Codebase index: architecture/modules/stack/data flow | Coding agents + devs |
-| **dev** | `docs/dev.md` | Engineering conclusions: pitfalls, rejected approaches, non-obvious decisions | Engineers + agents |
-| **index** | `docs/INDEX.md` | Doc navigation + context triggers | Coding agents |
+| Artifact | Location | Notes |
+|---|---|---|
+| Decisions | `docs/adr/NNNN-slug.md` | One file each, compatible with Matt Pocock's ADR format |
+| Gotchas | `docs/gotchas/NNNN-slug.md` | Symptom, cause, correct approach |
+| Index | `docs/INDEX.md`, per-directory `README.md` | Generated by the CLI; hand-written content lives outside the generated region |
+| Product intent (optional) | `docs/prd.md` | Produced through a skill-guided grill |
+| Domain materials (optional) | `docs/knowledge/` | Organized with skill guidance |
+
+Entry frontmatter records status, supersede links, legacy-number aliases, and `sources` (the code the entry constrains). When the content of files matched by `sources` changes, the entry is marked stale and needs review.
 
 ### Works with Matt Pocock's Skills
 
-docstrata and [Matt Pocock's engineering skills](https://github.com/mattpocock/skills) are complementary. Matt's skills handle development methodology — TDD, code review, grilling for specs. docstrata handles what those skills assume exists: the project context that makes an agent effective. Use them together or independently.
-
-A typical combined workflow:
-
-```
-Before:  agent reads repo-wiki + dev.md       → knows the codebase and past lessons
-During:  /matt-grilling → /implement → /review → Matt skills handle execution
-After:   /docstrata update                    → detects what changed, refreshes affected layers
-```
-
-docstrata bookends the development cycle: load context before coding, detect and sync changes after. Matt's skills handle everything in between. Periodically, `/docstrata compact` shrinks bloated layers back to bounded size.
+docstrata complements [Matt Pocock's engineering skills](https://github.com/mattpocock/skills): Matt's skills handle execution discipline (TDD, review, grilling); docstrata handles the project context that makes an agent effective. Both share `docs/adr/` (one numbering sequence) and `GLOSSARY.md`; decisions settled during Matt's grilling get recorded on the spot too.
 
 ---
 
 ## Installation
 
-```bash
-npx skills add linhai0872/docstrata
+**Claude Code (recommended, includes hooks)**
+
+```
+/plugin install docstrata --marketplace linhai0872/docstrata
 ```
 
-Compatible with [Agent Skills standard](https://agentskills.io): Claude Code, Cursor, Gemini CLI, Codex, OpenCode, etc.
+On Claude Code versions before 2.1.275, use two steps: `/plugin marketplace add linhai0872/docstrata`, then `/plugin install docstrata@docstrata`.
+
+**Other agents (skill + CLI, no hooks)**
+
+```bash
+npx skills add linhai0872/docstrata
+npm i -g github:linhai0872/docstrata
+```
+
+Requires Node.js 18+.
 
 ---
 
 ## Usage
 
-```
-/docstrata prd             # product intent
-/docstrata requirements    # requirements consensus
-/docstrata knowledge       # domain materials index
-/docstrata wiki            # system overview
-/docstrata repo-wiki       # codebase index (architecture/modules/stack)
-/docstrata dev             # development conclusions
-/docstrata index           # doc navigation + context triggers
-/docstrata compact         # shrink bloated layers
-/docstrata update          # detect changes, refresh affected layers
-/docstrata all             # generate all in dependency order
+Initialize once per project:
+
+```bash
+docstrata init        # creates .docstrata/config.json, detects legacy context
 ```
 
-Works with any project type — auto-detected. `/docstrata all` skips layers without meaningful content.
+Day to day, the agent uses two commands, and the hooks remind it:
+
+```bash
+docstrata record decision --title "Store sessions in Postgres" --sources "src/session/**" <<'EOF'
+Sessions live in Postgres: the team already runs it, and sessions must persist.
+Rejected Redis: sessions are lost on restart.
+EOF
+
+docstrata verify ADR-0007   # refresh the verification record after reviewing a stale entry
+```
+
+Occasionally, by hand:
+
+| Command | Purpose |
+|---|---|
+| `docstrata check` | Validate entries, list stale and unverified entries, writing hints |
+| `docstrata migrate` | Migration plan and archiving for legacy docstrata docs (requirements.md, dev.md, …) |
+| `docstrata index` | Rebuild indexes (record / verify / check do this automatically) |
+
+Configuration lives in `.docstrata/config.json`: `stopHook` is `block` (default), `report` (notify you only), or `off`; `selfCheckEvery` sets how many turns pass between self-checks.
 
 ---
 
 ## Design Docs
 
-This project's documentation uses its own layered structure:
+This project's docs are managed by docstrata itself (in Chinese):
 
 | Document | Content |
 |------|------|
 | [Product Intent](docs/prd.md) | Positioning, value principles, scope, roadmap |
-| [Requirements & Decisions](docs/requirements.md) | All architectural decisions + CoALA mapping |
-| [System Overview](docs/wiki.md) | docstrata in one page |
-| [Development Conclusions](docs/dev.md) | Iteration notes, rejected approaches |
-| [Methodology](skill/docstrata/references/methodology.md) | First principles of the GRILL mechanism |
-| [Source Criticism](skill/docstrata/references/source-criticism.md) | Source ranking, conflict handling, annotations |
+| [Index](docs/INDEX.md) | All decision and gotcha entries |
+| [Writing Guide](skills/docstrata/references/writing.md) | What to write, how to write, epistemic labels, reader testing |

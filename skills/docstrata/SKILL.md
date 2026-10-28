@@ -7,7 +7,7 @@ description: "项目级 context 管理：把用户拍板的决策和踩过的坑
 
 docstrata 只记代码推不出来的两类 context：**决策**（取舍与被否方案）和**踩坑**。一条一个文件。CLI 负责编号、索引、校验和过期检测；你负责判断什么值得记、写正文、复核过期条目。
 
-前提：`docstrata` 命令可用（Claude Code 插件自动加入 PATH；其他平台用 `npm i -g docstrata`）。项目没有 `.docstrata/config.json` 时，先问用户是否运行 `docstrata init`。
+前提：`docstrata` 命令可用（Claude Code 插件自动加入 PATH；其他平台用 `npm i -g github:linhai0872/docstrata`）。项目没有 `.docstrata/config.json` 时，先问用户是否运行 `docstrata init`。
 
 ## 什么时候 record
 

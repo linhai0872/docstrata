@@ -221,7 +221,9 @@ export function migrate(root: string, archive: string[], force: boolean): Output
     if (existsSync(join(root, target))) target = target.replace(/\.md$/, `-${today()}.md`);
     if (isGitRepo(root) && isTracked(root, file)) gitMove(root, file, target);
     else renameSync(join(root, file), join(root, target));
-    lines.push(`已归档 ${file} → ${target}${missing.length ? `（--force 跳过：${missing.join('、')}）` : ''}`);
+    const uniq = new Set(ids).size;
+    const coverage = uniq ? `；D 编号已迁移 ${uniq - missing.length}/${uniq}` : '';
+    lines.push(`已归档 ${file} → ${target}${coverage}${missing.length ? `（--force 跳过：${missing.join('、')}）` : ''}`);
   }
   lines.push(...changedLine(rebuildIndexes(root, loadEntries(root))));
   return { out: lines.join('\n'), code: 0 };

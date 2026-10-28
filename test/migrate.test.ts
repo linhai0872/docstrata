@@ -41,6 +41,7 @@ test('migrate --archive：有 D 编号未迁移时拒绝归档，补齐后用 gi
   repo.record('decision', '用 B', '理由。', '--alias', 'D2');
   const ok = repo.run(['migrate', '--archive', 'docs/requirements.md']);
   assert.equal(ok.code, 0, ok.stderr);
+  assert.match(ok.stdout, /D 编号已迁移 2\/2/);
   assert.ok(existsSync(join(repo.root, 'docs/archive/requirements.md')));
   assert.match(repo.git('status', '--short'), /R {2}docs\/requirements\.md -> docs\/archive\/requirements\.md/);
 });

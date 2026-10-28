@@ -69,8 +69,9 @@ export function lintProse(file: string, text: string, opts: LintOptions = {}): I
     if (vague) warn(i, 'vague-verb', `"${vague[1]}"后接动词：直接用后面的动词`);
     if (!/^\s*(#|\|)/.test(raw)) {
       for (const s of line.replace(/^\s*([-*]|\d+\.)\s+/, '').split(/[。！？；!?;]/)) {
-        if ([...s.trim()].length > SENTENCE_MAX) {
-          warn(i, 'long-sentence', `句子超过 ${SENTENCE_MAX} 字：拆成一句一事`);
+        const chars = [...s.trim()];
+        if (chars.length > SENTENCE_MAX) {
+          warn(i, 'long-sentence', `句子 ${chars.length} 字（"${chars.slice(0, 20).join('')}…"），超过 ${SENTENCE_MAX} 字：拆成一句一事`);
           break;
         }
       }

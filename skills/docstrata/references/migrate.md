@@ -14,8 +14,9 @@
 ### requirements.md
 
 - 每个 `### Dn` 拆成一条 decision，加 `--alias Dn`。标题写决策结论。正文保留结论、理由、被否方案，"背景"压成一句理由。
-- 按编号顺序迁移。Dm 推翻了 Dn 时，迁移 Dm 加 `--supersedes Dn`。被推翻的 Dn 也要迁移，保留别名与历史。
-- Dn 只有一部分被推翻时，照常迁移 Dn，在被推翻的那句后标 `[过期] 见 ADR-xxxx`。
+- 按编号顺序迁移。Dm 推翻了 Dn 时，迁移 Dm 加 `--supersedes Dn`；推翻多条时用逗号分隔，例如 `--supersedes D1,D23`。被推翻的 Dn 也要迁移，保留别名与历史。
+- Dn 只有一部分被推翻时，照常迁移 Dn，在被推翻的那句后标 `[过期] 见 Dm`。迁移时新编号还没分配，指针用旧编号即可，别名能定位到条目。
+- Dn 描述的机制在当前版本已被删除、又没有一条明确推翻它的决策时：照常迁移（保留别名），再把 frontmatter 的 `status` 改为 `deprecated`，正文末尾加一行 `[过期] <删除原因>。见 <相关条目>`。INDEX 只列有效条目，deprecated 条目不会干扰后续会话。
 - Background、Goals、Non-goals 并入 `docs/prd.md` 对应章节。prd 已有同义内容时丢弃。
 - Constraints 每条拆成一条 decision。
 - 变更记录丢弃，git 能复原。

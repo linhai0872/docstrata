@@ -83,6 +83,9 @@ export function renderIndex(root: string, entries: Entry[]): string {
     if (active.length > shown.length) {
       out.push(`- 另有 ${active.length - shown.length} 条较早的有效条目，见 [${rel}/README.md](${rel}/README.md)`);
     }
+    if (all.length > active.length) {
+      out.push(`- 已取代或废弃的 ${all.length - active.length} 条见 [${rel}/README.md](${rel}/README.md)`);
+    }
     out.push('');
   }
   const docs = otherDocs(root);

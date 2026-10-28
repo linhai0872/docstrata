@@ -5,14 +5,16 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green" alt="License"></a>
   <img src="https://img.shields.io/badge/Agent_Skills-compatible-blue" alt="Agent Skills">
-  <img src="https://img.shields.io/badge/Claude_Code-skill-orange" alt="Claude Code">
+  <img src="https://img.shields.io/badge/Claude_Code-plugin-orange" alt="Claude Code">
 </p>
 
 <p align="center">
   <a href="README_EN.md">English</a> | 中文
 </p>
 
-**docstrata** — coding agent 的 context 分层管理工具。分层 context 跨 session 持久化，让 agent 不用每次从零了解你的项目。
+<h1 align="center">docstrata — coding agent 的项目级 context 管理</h1>
+
+<p align="center">把你拍板的决策和踩过的坑当场记成条目，用确定性检查保证它们不漏记、不过期、被 agent 读到。</p>
 
 ---
 
@@ -24,103 +26,111 @@
 
 大部分开发者都是靠手动管理 context 的：这里放个 `CONTEXT.md`，那里写几个 ADR，也许还有个共享文档。项目小的时候确实够用，但项目一大，人自己的记忆其实也靠不住。时间一长你就记不清当时的理由了，内容一多更是想不起来。三周后你说不出为什么做了那个决定，三个月后你可能连做过这个决策都忘了。
 
-我没有找到能把结构化项目 context 管理做好的现成工具。已有的方案都太轻量了——一个平面文件根本装不下一个真实项目积累的不同类别的知识。所以我就做了 docstrata。
+纯靠提示词让 agent "记得写文档" 也不可靠：项目越大，模型越容易漏步骤；写下来的文档也会随代码变化悄悄过期。
 
 ---
 
 ## 设计思路
 
-### 分层，因为知识本身就有类别
+### 只记代码推不出来的
 
-一个项目积累下来的知识，天然是分类别的：产品意图、历史决策、领域知识、代码结构、工程经验教训。把它们都塞在一个文件里，无论是人还是 agent，找起来都费劲。
+代码能看出的东西（目录结构、模块关系、技术栈）不需要再写一遍：研究显示，和代码冗余的 context 文件不提升 agent 成功率，反而增加约 20% 成本（[arXiv:2602.11988](https://arxiv.org/abs/2602.11988)）。docstrata 只管两类代码推不出的 context：
 
-docstrata 把每种知识单独放一层，每层有明确的受众和用途。这个分层思路参考了认知架构研究里的长期记忆分类（[CoALA](https://arxiv.org/abs/2309.02427)）：情景记忆负责记录决策和发生过的事，语义记忆存放领域知识和代码结构，程序记忆保留工程教训和实践经验。
+- **决策**：你拍板的取舍，以及被否掉的方案和原因。
+- **踩坑**：不知道就会重踩的坑：误导人的现象、外部系统的非显然行为。
 
-### Grill：你投入少，系统产出大
+### 确定性优先
 
-当 docstrata 生成某一层文档的时候，它会先自己把能查的都查了——代码结构、现有文档、配置文件、git 历史。能通过查阅回答的问题，它自己解决。
+能由代码判定的事不交给模型：编号、索引、校验、过期检测都由 CLI 完成；hooks 在会话开始注入索引，在回合结束时检查过期和漏记。模型只做需要判断的事：什么值得记、正文怎么写、过期条目是否仍成立。
 
-留给你的只有那些真正需要你判断的问题：比如权衡取舍、优先级排序、只有你知道的约束条件。grill 机制会把这些问题按 frontier 轮次批量推出来——每轮一次性问出所有当前可以问的问题，通常 3–5 轮就能收工。
+### 当场记录
 
-### 大道至简
-
-好用的工具不该要求你先学一套概念体系。docstrata 之所以有分层，是因为 context 天然就有层次。之所以有 grill，是因为有些知识只存在你脑子里。除了这两点，它不会挡你的路。
+决策在拍板的那一刻写下，不等会话结束再回忆。任何形式的讨论都算：grill、方案评审、你随口一句"就用 X"。
 
 ---
 
-## 功能
-
-docstrata 是你项目的结构化记忆系统。人关心的那些 context——产品意图、业务知识、历史决策，和 coding agent 关心的那些 context——代码结构、模块关系、工程踩坑，都在同一个系统里管理。
+## 怎么工作
 
 ```
-prd → requirements → knowledge → [wiki, repo-wiki] → dev → index
-                                    ↑ 平行，互不依赖
+会话开始  SessionStart hook → 注入规则 + docs/INDEX.md + 过期条目
+会话中    你拍板 / agent 踩坑 → docstrata record decision|gotcha（一步写入、编号、重建索引）
+回合结束  Stop hook → 本会话改动让条目过期？每隔几轮漏记自查？→ 拦一次让 agent 处理
 ```
 
-| 层 | 产出 | 内容 | 面向谁 |
-|---|---|---|---|
-| **prd** | `docs/prd.md` | 产品意图：定位、价值、roadmap | 团队内部 |
-| **requirements** | `docs/requirements.md` | 需求共识 + 关键决策 | PM + 开发 |
-| **knowledge** | `docs/knowledge/knowledge.md` | 业务材料索引 + 术语表 | 所有人 |
-| **wiki** | `docs/wiki.md` | 系统全景（业务语言） | 所有人含业务 |
-| **repo-wiki** | `docs/repo-wiki.md` | 代码库索引：架构/模块/技术栈/数据流 | coding agent + 开发者 |
-| **dev** | `docs/dev.md` | 工程结论：踩坑、否掉的方案、非显然决策 | 工程师 + agent |
-| **index** | `docs/INDEX.md` | 文档导航 + context 触发条件 | coding agent |
+| 产物 | 位置 | 说明 |
+|---|---|---|
+| 决策 | `docs/adr/NNNN-slug.md` | 一条一个文件，格式兼容 Matt Pocock 的 ADR |
+| 踩坑 | `docs/gotchas/NNNN-slug.md` | 现象、原因、正确做法 |
+| 索引 | `docs/INDEX.md`、各目录 `README.md` | CLI 生成，手写内容放在生成区外 |
+| 产品主张（可选） | `docs/prd.md` | 由 skill 引导 grill 生成 |
+| 业务材料（可选） | `docs/knowledge/` | 由 skill 引导整理 |
+
+条目 frontmatter 记录状态、取代关系、旧编号别名和 `sources`（这条结论约束哪些代码）。`sources` 覆盖的文件内容一变，条目就被判定为过期，需要复核。
 
 ### 和 Matt Pocock Skills 的关系
 
-docstrata 和 [Matt Pocock 的工程 skills](https://github.com/mattpocock/skills) 是互补的。Matt 那套 skills 管的是开发方法论——TDD、code review、spec grilling。而 docstrata 管的是这些 skills 默认你已经有的东西：让 agent 能有效工作的项目 context。两者可以配合用，也可以各自独立使用。
-
-典型的联合工作流：
-
-```
-开发前：agent 读 repo-wiki + dev.md          → 了解代码结构和历史踩坑
-开发中：/matt-grilling → /implement → /review → Matt skills 管执行纪律
-开发后：/docstrata update                    → 检测变更，刷新受影响的层
-```
-
-docstrata 包住开发周期的两头：编码前加载 context，编码后检测变更并同步。中间的执行交给 Matt 的 skills。定期用 `/docstrata compact` 把膨胀的层收缩回来。
+docstrata 和 [Matt Pocock 的工程 skills](https://github.com/mattpocock/skills) 互补：Matt 管执行纪律（TDD、review、grilling），docstrata 管让 agent 有效工作的项目 context。两者共用 `docs/adr/`（同一编号序列）和 `GLOSSARY.md`；Matt 的 grilling 里拍板的结论，同样会被当场记录。
 
 ---
 
 ## 安装
 
-```bash
-npx skills add linhai0872/docstrata
+**Claude Code（推荐，含 hooks）**
+
+```
+/plugin install docstrata --marketplace linhai0872/docstrata
 ```
 
-兼容 [Agent Skills 标准](https://agentskills.io)：Claude Code、Cursor、Gemini CLI、Codex、OpenCode 等。
+Claude Code 2.1.275 之前的版本分两步：`/plugin marketplace add linhai0872/docstrata`，再 `/plugin install docstrata@docstrata`。
+
+**其他 agent（skill + CLI，无 hooks）**
+
+```bash
+npx skills add linhai0872/docstrata
+npm i -g github:linhai0872/docstrata
+```
+
+需要 Node.js 18+。
 
 ---
 
 ## 使用
 
-```
-/docstrata prd             # 产品意图
-/docstrata requirements    # 需求共识
-/docstrata knowledge       # 业务材料索引
-/docstrata wiki            # 业务全景
-/docstrata repo-wiki       # 代码库索引（架构/模块/技术栈）
-/docstrata dev             # 开发结论
-/docstrata index           # 文档导航 + context 触发条件
-/docstrata compact         # 收缩膨胀的层
-/docstrata update          # 检测变更，刷新受影响的层
-/docstrata all             # 按依赖顺序全部生成
+在项目里初始化一次：
+
+```bash
+docstrata init        # 创建 .docstrata/config.json，检测旧 context
 ```
 
-支持任意项目类型，工具会自动识别。`/docstrata all` 会跳过没有实质内容的层。
+之后 agent 日常只用两个命令，hooks 会提醒它：
+
+```bash
+docstrata record decision --title "会话存储用 Postgres" --sources "src/session/**" <<'EOF'
+会话存 Postgres：团队已有运维经验，会话需要持久化。
+否决 Redis：重启会丢会话。
+EOF
+
+docstrata verify ADR-0007   # 复核过期条目后刷新核实记录
+```
+
+你偶尔手动用：
+
+| 命令 | 作用 |
+|---|---|
+| `docstrata check` | 校验条目、列出过期与未核实条目、写作提示 |
+| `docstrata migrate` | 旧版 docstrata 文档（requirements.md、dev.md 等）的迁移计划与归档 |
+| `docstrata index` | 重建索引（record / verify / check 会自动做） |
+
+配置在 `.docstrata/config.json`：`stopHook` 可设为 `block`（默认）、`report`（只提示你）或 `off`；`selfCheckEvery` 控制漏记自查的间隔轮数。
 
 ---
 
 ## 设计文档
 
-这个项目的文档本身就是用 docstrata 的分层结构写成的：
+这个项目的文档用 docstrata 自己管理：
 
 | 文档 | 内容 |
 |------|------|
 | [产品主张](docs/prd.md) | 定位、价值原则、功能范围、roadmap |
-| [需求与决策](docs/requirements.md) | 全部架构决策 + CoALA 理论映射 |
-| [业务全景](docs/wiki.md) | 一页读懂 docstrata |
-| [开发结论](docs/dev.md) | 实测记录、否掉的方案 |
-| [方法论](skill/docstrata/references/methodology.md) | GRILL 机制的第一性原理 |
-| [信息批判](skill/docstrata/references/source-criticism.md) | 来源排序、矛盾处理、认知标注 |
+| [文档索引](docs/INDEX.md) | 全部决策与踩坑条目 |
+| [写作规范](skills/docstrata/references/writing.md) | 写什么、怎么写、认知标注、读者测试 |

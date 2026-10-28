@@ -369,6 +369,9 @@ function renderIndex(root, entries) {
     if (active.length > shown.length) {
       out.push(`- \u53E6\u6709 ${active.length - shown.length} \u6761\u8F83\u65E9\u7684\u6709\u6548\u6761\u76EE\uFF0C\u89C1 [${rel}/README.md](${rel}/README.md)`);
     }
+    if (all.length > active.length) {
+      out.push(`- \u5DF2\u53D6\u4EE3\u6216\u5E9F\u5F03\u7684 ${all.length - active.length} \u6761\u89C1 [${rel}/README.md](${rel}/README.md)`);
+    }
     out.push("");
   }
   const docs = otherDocs(root);
@@ -442,8 +445,9 @@ function lintProse(file, text, opts = {}) {
     if (vague) warn(i, "vague-verb", `"${vague[1]}"\u540E\u63A5\u52A8\u8BCD\uFF1A\u76F4\u63A5\u7528\u540E\u9762\u7684\u52A8\u8BCD`);
     if (!/^\s*(#|\|)/.test(raw)) {
       for (const s of line.replace(/^\s*([-*]|\d+\.)\s+/, "").split(/[。！？；!?;]/)) {
-        if ([...s.trim()].length > SENTENCE_MAX) {
-          warn(i, "long-sentence", `\u53E5\u5B50\u8D85\u8FC7 ${SENTENCE_MAX} \u5B57\uFF1A\u62C6\u6210\u4E00\u53E5\u4E00\u4E8B`);
+        const chars = [...s.trim()];
+        if (chars.length > SENTENCE_MAX) {
+          warn(i, "long-sentence", `\u53E5\u5B50 ${chars.length} \u5B57\uFF08"${chars.slice(0, 20).join("")}\u2026"\uFF09\uFF0C\u8D85\u8FC7 ${SENTENCE_MAX} \u5B57\uFF1A\u62C6\u6210\u4E00\u53E5\u4E00\u4E8B`);
           break;
         }
       }
@@ -785,7 +789,9 @@ ${migratePlan(legacy)}`, code: 0 };
     if (existsSync6(join6(root, target))) target = target.replace(/\.md$/, `-${today()}.md`);
     if (isGitRepo(root) && isTracked(root, file)) gitMove(root, file, target);
     else renameSync(join6(root, file), join6(root, target));
-    lines.push(`\u5DF2\u5F52\u6863 ${file} \u2192 ${target}${missing.length ? `\uFF08--force \u8DF3\u8FC7\uFF1A${missing.join("\u3001")}\uFF09` : ""}`);
+    const uniq = new Set(ids).size;
+    const coverage = uniq ? `\uFF1BD \u7F16\u53F7\u5DF2\u8FC1\u79FB ${uniq - missing.length}/${uniq}` : "";
+    lines.push(`\u5DF2\u5F52\u6863 ${file} \u2192 ${target}${coverage}${missing.length ? `\uFF08--force \u8DF3\u8FC7\uFF1A${missing.join("\u3001")}\uFF09` : ""}`);
   }
   lines.push(...changedLine(rebuildIndexes(root, loadEntries(root))));
   return { out: lines.join("\n"), code: 0 };
