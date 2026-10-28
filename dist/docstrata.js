@@ -300,7 +300,6 @@ import { existsSync as existsSync3, mkdirSync, readdirSync as readdirSync2, read
 import { join as join3 } from "node:path";
 var BEGIN = "<!-- docstrata:begin \u4EE5\u4E0B\u7531 docstrata index \u751F\u6210\uFF0C\u624B\u6539\u4F1A\u88AB\u8986\u76D6 -->";
 var END = "<!-- docstrata:end -->";
-var INDEX_CAP = 40;
 var INDEX_FILE = "docs/INDEX.md";
 var README_HEAD = {
   decision: "# \u51B3\u7B56\uFF08ADR\uFF09\n\n\u7528\u6237\u62CD\u677F\u7684\u53D6\u820D\u4E0E\u88AB\u5426\u65B9\u6848\u3002\u683C\u5F0F\u517C\u5BB9 Matt Pocock \u7684 ADR\u3002\n",
@@ -365,8 +364,25 @@ function otherDocs(root) {
   }
   return docs;
 }
+function locationLines(active) {
+  const byPath = /* @__PURE__ */ new Map();
+  for (const e of active) for (const s of e.sources) byPath.set(s, [...byPath.get(s) ?? [], e.id]);
+  const byDir = /* @__PURE__ */ new Map();
+  for (const [path, ids] of [...byPath].sort(([a], [b]) => a.localeCompare(b))) {
+    const cut = path.lastIndexOf("/") + 1;
+    const dir = path.slice(0, cut);
+    byDir.set(dir, [...byDir.get(dir) ?? [], [path.slice(cut), ids]]);
+  }
+  const out = [];
+  for (const [dir, items] of byDir) {
+    if (items.length === 1) out.push(`- \`${dir}${items[0][0]}\`\uFF1A${items[0][1].join("\u3001")}`);
+    else out.push(`- \`${dir}\``, ...items.map(([name, ids]) => `  - \`${name}\`\uFF1A${ids.join("\u3001")}`));
+  }
+  return out;
+}
 function renderIndex(root, entries) {
   const out = [];
+  const activeAll = entries.filter((e) => ACTIVE_STATUSES.has(e.status));
   for (const kind of KINDS) {
     const { dir, label } = KIND_INFO[kind];
     const rel = dir.replace(/^docs\//, "");
@@ -374,16 +390,18 @@ function renderIndex(root, entries) {
     const active = all.filter((e) => ACTIVE_STATUSES.has(e.status));
     out.push(`## ${label} \xB7 ${rel}/\uFF08\u6709\u6548 ${active.length}\uFF0C\u5171 ${all.length}\uFF09`, "");
     if (active.length === 0) out.push("\u6682\u65E0\u6709\u6548\u6761\u76EE\u3002");
-    const shown = active.slice(-INDEX_CAP);
-    for (const e of shown) out.push(`- [${e.id}](${rel}/${e.file.split("/").pop()}) ${e.title}${amendHint(entries, e)}${sourceHint(e)}`);
-    if (active.length > shown.length) {
-      out.push(`- \u53E6\u6709 ${active.length - shown.length} \u6761\u8F83\u65E9\u7684\u6709\u6548\u6761\u76EE\uFF0C\u89C1 [${rel}/README.md](${rel}/README.md)`);
+    const located2 = kind === "gotcha" ? active.filter((e) => e.sources.length) : [];
+    for (const e of active.filter((x) => !located2.includes(x))) {
+      out.push(`- [${e.id}](${rel}/${e.file.split("/").pop()}) ${e.title}${amendHint(entries, e)}`);
     }
+    if (located2.length) out.push(`- \u53E6\u6709 ${located2.length} \u6761\u6709 sources\uFF0C\u5217\u5728"\u6309\u4EE3\u7801\u4F4D\u7F6E"\uFF1B\u6309\u73B0\u8C61\u67E5\u627E\u65F6\u641C ${rel}/ \u4E0B\u7684\u6807\u9898`);
     if (all.length > active.length) {
       out.push(`- \u5DF2\u53D6\u4EE3\u6216\u5E9F\u5F03\u7684 ${all.length - active.length} \u6761\u89C1 [${rel}/README.md](${rel}/README.md)`);
     }
     out.push("");
   }
+  const located = locationLines(activeAll);
+  if (located.length) out.push("## \u6309\u4EE3\u7801\u4F4D\u7F6E \xB7 \u6539\u52A8\u8FD9\u4E9B\u6587\u4EF6\u524D\uFF0C\u5148\u6253\u5F00\u5BF9\u5E94\u6761\u76EE", "", ...located, "");
   const docs = otherDocs(root);
   if (docs.length) out.push("## \u5176\u4ED6\u6587\u6863", "", ...docs);
   return out.join("\n");

@@ -4,7 +4,7 @@
 
 <!-- docstrata:begin 以下由 docstrata index 生成，手改会被覆盖 -->
 
-## 决策 · adr/（有效 27，共 51）
+## 决策 · adr/（有效 28，共 52）
 
 - [ADR-0003](adr/0003-grill-触发条件-缺口驱动.md) grill 触发条件：缺口驱动 · 部分修订：ADR-0022
 - [ADR-0004](adr/0004-grill-动态提问-契约维度稳定-问题临场算.md) grill 动态提问：契约维度稳定，问题临场算 · 部分修订：ADR-0013
@@ -19,20 +19,21 @@
 - [ADR-0026](adr/0026-核心收敛到决策-踩坑-按代码能否推出裁层.md) 核心收敛到决策 + 踩坑，按代码能否推出裁层
 - [ADR-0027](adr/0027-形态-确定性-cli-内核-薄-skill-claude-code-plugin.md) 形态：确定性 CLI 内核 + 薄 skill + Claude Code plugin
 - [ADR-0028](adr/0028-平台-claude-code-优先-cli-保持平台无关.md) 平台：Claude Code 优先，CLI 保持平台无关
-- [ADR-0029](adr/0029-存储-条目化-frontmatter-层文件改为生成的索引.md) 存储：条目化 + frontmatter，层文件改为生成的索引 · `src/entries.ts` +2
+- [ADR-0029](adr/0029-存储-条目化-frontmatter-层文件改为生成的索引.md) 存储：条目化 + frontmatter，层文件改为生成的索引
 - [ADR-0030](adr/0030-与-matt-skills-共享存储-决策写-docs-adr-术语归-glossary-md.md) 与 Matt skills 共享存储：决策写 docs/adr/，术语归 GLOSSARY.md
-- [ADR-0032](adr/0032-执行分工-能机械判定的给-cli-对话上下文内的给当前会话.md) 执行分工：能机械判定的给 CLI，对话上下文内的给当前会话 · `src/hooks.ts` +1
+- [ADR-0032](adr/0032-执行分工-能机械判定的给-cli-对话上下文内的给当前会话.md) 执行分工：能机械判定的给 CLI，对话上下文内的给当前会话
 - [ADR-0033](adr/0033-临时文档生命周期-条目-scratch-草稿-登记三类管理.md) 临时文档生命周期：条目 / .scratch 草稿 / 登记三类管理
 - [ADR-0034](adr/0034-可视化-静态-html-会话视图-项目全景.md) 可视化：静态 HTML，会话视图 + 项目全景
-- [ADR-0035](adr/0035-老内容转换为-docstrata-格式-不做长期多格式适配.md) 老内容转换为 docstrata 格式，不做长期多格式适配 · `src/commands.ts` +1
-- [ADR-0036](adr/0036-命令集收敛-agent-日常只用-record-promote.md) 命令集收敛：agent 日常只用 record / promote · `src/cli.ts`
+- [ADR-0035](adr/0035-老内容转换为-docstrata-格式-不做长期多格式适配.md) 老内容转换为 docstrata 格式，不做长期多格式适配
+- [ADR-0036](adr/0036-命令集收敛-agent-日常只用-record-promote.md) 命令集收敛：agent 日常只用 record / promote
 - [ADR-0042](adr/0042-批量生成用非交互模式开关-不是测试降级策略.md) 批量生成用非交互模式开关，不是测试降级策略
 - [ADR-0043](adr/0043-grill-分工-事实-agent-自查-决策才问人-prototype-spike.md) grill 分工：事实 agent 自查，决策才问人 + prototype spike
 - [ADR-0045](adr/0045-不做全链路融合-docstrata-不变成-matt-的-fork.md) 不做全链路融合：docstrata 不变成 Matt 的 fork
-- [ADR-0048](adr/0048-写作规范分三层-写什么-怎么写-写完读者测试.md) 写作规范分三层：写什么、怎么写、写完读者测试 · `skills/docstrata/references/writing.md` +1
-- [ADR-0049](adr/0049-stop-hook-每轮触发-新过期条目拦一次-拍板未记录提醒一次.md) Stop hook 每轮触发：新过期条目拦一次，拍板未记录提醒一次 · `src/hooks.ts` +2
-- [ADR-0050](adr/0050-决策当场记录-record-注入规则-拍板时刻提醒.md) 决策当场记录：record + 注入规则 + 拍板时刻提醒 · `src/hooks.ts` +2
-- [ADR-0051](adr/0051-部分推翻用-amends-指向旧条目-旧条目保持有效-正文不改.md) 部分推翻用 amends 指向旧条目，旧条目保持有效、正文不改 · `src/entries.ts` +3
+- [ADR-0048](adr/0048-写作规范分三层-写什么-怎么写-写完读者测试.md) 写作规范分三层：写什么、怎么写、写完读者测试
+- [ADR-0049](adr/0049-stop-hook-每轮触发-新过期条目拦一次-拍板未记录提醒一次.md) Stop hook 每轮触发：新过期条目拦一次，拍板未记录提醒一次
+- [ADR-0050](adr/0050-决策当场记录-record-注入规则-拍板时刻提醒.md) 决策当场记录：record + 注入规则 + 拍板时刻提醒
+- [ADR-0051](adr/0051-部分推翻用-amends-指向旧条目-旧条目保持有效-正文不改.md) 部分推翻用 amends 指向旧条目，旧条目保持有效、正文不改
+- [ADR-0052](adr/0052-index-全列决策标题-踩坑按代码位置列编号.md) INDEX 全列决策标题，踩坑按代码位置列编号
 - 已取代或废弃的 24 条见 [adr/README.md](adr/README.md)
 
 ## 踩坑 · gotchas/（有效 7，共 8）
@@ -43,8 +44,24 @@
 - [GOTCHA-0004](gotchas/0004-信息质量问题统一走-source-criticism-四准则-别逐个打补丁.md) 信息质量问题统一走 source-criticism 四准则，别逐个打补丁
 - [GOTCHA-0005](gotchas/0005-拿框架术语贴标签前回原文核对-coala-working-memory-概念误用.md) 拿框架术语贴标签前回原文核对：CoALA Working Memory 概念误用
 - [GOTCHA-0006](gotchas/0006-index-md-与-agents-md-的边界-两种信息类型不混写.md) INDEX.md 与 AGENTS.md 的边界：两种信息类型不混写
-- [GOTCHA-0008](gotchas/0008-开放列举-lint-的-等-会命中-幂等-相等-这类词.md) 开放列举 lint 的“等”会命中“幂等”“相等”这类词 · `src/lint.ts`
+- 另有 1 条有 sources，列在"按代码位置"；按现象查找时搜 gotchas/ 下的标题
 - 已取代或废弃的 1 条见 [gotchas/README.md](gotchas/README.md)
+
+## 按代码位置 · 改动这些文件前，先打开对应条目
+
+- `hooks/hooks.json`：ADR-0032、ADR-0049、ADR-0050
+- `skills/docstrata/references/writing.md`：ADR-0048
+- `src/`
+  - `check.ts`：ADR-0051
+  - `cli.ts`：ADR-0036
+  - `commands.ts`：ADR-0035、ADR-0050、ADR-0051
+  - `config.ts`：ADR-0049
+  - `entries.ts`：ADR-0029、ADR-0051
+  - `frontmatter.ts`：ADR-0029
+  - `hooks.ts`：ADR-0032、ADR-0049、ADR-0050
+  - `index-gen.ts`：ADR-0029、ADR-0051、ADR-0052
+  - `lint.ts`：ADR-0048、GOTCHA-0008
+- `test/migrate.test.ts`：ADR-0035
 
 ## 其他文档
 

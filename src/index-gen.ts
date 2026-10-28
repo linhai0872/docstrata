@@ -4,8 +4,6 @@ import { ACTIVE_STATUSES, amendersOf, KIND_INFO, KINDS, type Entry, type Kind } 
 
 const BEGIN = '<!-- docstrata:begin 以下由 docstrata index 生成，手改会被覆盖 -->';
 const END = '<!-- docstrata:end -->';
-// INDEX 每类最多列出的有效条目数，超出部分只在目录 README 里列。
-const INDEX_CAP = 40;
 
 export const INDEX_FILE = 'docs/INDEX.md';
 
@@ -74,8 +72,28 @@ function otherDocs(root: string): string[] {
   return docs;
 }
 
+// 按 sources 的目录分组：同目录多条时目录单列一行，下面缩进列文件名，省掉重复的长前缀。
+function locationLines(active: Entry[]): string[] {
+  const byPath = new Map<string, string[]>();
+  for (const e of active) for (const s of e.sources) byPath.set(s, [...(byPath.get(s) ?? []), e.id]);
+  const byDir = new Map<string, [string, string[]][]>();
+  for (const [path, ids] of [...byPath].sort(([a], [b]) => a.localeCompare(b))) {
+    const cut = path.lastIndexOf('/') + 1;
+    const dir = path.slice(0, cut);
+    byDir.set(dir, [...(byDir.get(dir) ?? []), [path.slice(cut), ids]]);
+  }
+  const out: string[] = [];
+  for (const [dir, items] of byDir) {
+    if (items.length === 1) out.push(`- \`${dir}${items[0][0]}\`：${items[0][1].join('、')}`);
+    else out.push(`- \`${dir}\``, ...items.map(([name, ids]) => `  - \`${name}\`：${ids.join('、')}`));
+  }
+  return out;
+}
+
+// 决策全部列标题；踩坑数量多、按改动位置查更准，有 sources 的只进"按代码位置"一节。
 export function renderIndex(root: string, entries: Entry[]): string {
   const out: string[] = [];
+  const activeAll = entries.filter((e) => ACTIVE_STATUSES.has(e.status));
   for (const kind of KINDS) {
     const { dir, label } = KIND_INFO[kind];
     const rel = dir.replace(/^docs\//, '');
@@ -83,16 +101,18 @@ export function renderIndex(root: string, entries: Entry[]): string {
     const active = all.filter((e) => ACTIVE_STATUSES.has(e.status));
     out.push(`## ${label} · ${rel}/（有效 ${active.length}，共 ${all.length}）`, '');
     if (active.length === 0) out.push('暂无有效条目。');
-    const shown = active.slice(-INDEX_CAP);
-    for (const e of shown) out.push(`- [${e.id}](${rel}/${e.file.split('/').pop()}) ${e.title}${amendHint(entries, e)}${sourceHint(e)}`);
-    if (active.length > shown.length) {
-      out.push(`- 另有 ${active.length - shown.length} 条较早的有效条目，见 [${rel}/README.md](${rel}/README.md)`);
+    const located = kind === 'gotcha' ? active.filter((e) => e.sources.length) : [];
+    for (const e of active.filter((x) => !located.includes(x))) {
+      out.push(`- [${e.id}](${rel}/${e.file.split('/').pop()}) ${e.title}${amendHint(entries, e)}`);
     }
+    if (located.length) out.push(`- 另有 ${located.length} 条有 sources，列在"按代码位置"；按现象查找时搜 ${rel}/ 下的标题`);
     if (all.length > active.length) {
       out.push(`- 已取代或废弃的 ${all.length - active.length} 条见 [${rel}/README.md](${rel}/README.md)`);
     }
     out.push('');
   }
+  const located = locationLines(activeAll);
+  if (located.length) out.push('## 按代码位置 · 改动这些文件前，先打开对应条目', '', ...located, '');
   const docs = otherDocs(root);
   if (docs.length) out.push('## 其他文档', '', ...docs);
   return out.join('\n');

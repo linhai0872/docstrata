@@ -68,6 +68,22 @@ test('supersede：旧条目改状态、双向指针正确，INDEX 只列有效�
   assert.equal(repo.run(['check']).code, 0);
 });
 
+test('INDEX：决策全部列出；有 sources 的踩坑只按代码位置列出，同目录合并', () => {
+  const repo = new Repo();
+  for (let i = 1; i <= 45; i++) repo.write(`docs/adr/${String(i).padStart(4, '0')}-d${i}.md`, `# 决策${i}\n\n正文。\n`);
+  repo.write('docs/gotchas/0001-a.md', '---\nstatus: accepted\nsources: [src/x/a.ts]\n---\n\n# 坑A\n\na。\n');
+  repo.write('docs/gotchas/0002-b.md', '---\nstatus: accepted\nsources: [src/x/b.ts, src/y.ts]\n---\n\n# 坑B\n\nb。\n');
+  repo.write('docs/gotchas/0003-c.md', '---\nstatus: accepted\n---\n\n# 坑C\n\nc。\n');
+  repo.write('docs/adr/0046-e.md', '---\nstatus: accepted\nsources: [src/y.ts]\n---\n\n# 决策E\n\ne。\n');
+  repo.run(['index']);
+  const index = repo.read('docs/INDEX.md');
+  assert.match(index, /\[ADR-0001\]\(adr\/0001-d1\.md\) 决策1\n/);
+  assert.match(index, /\[ADR-0046\]\(adr\/0046-e\.md\) 决策E\n/);
+  assert.match(index, /\[GOTCHA-0003\]\([^)]*\) 坑C/);
+  assert.doesNotMatch(index, /坑A|坑B/);
+  assert.match(index, /- `src\/x\/`\n {2}- `a\.ts`：GOTCHA-0001\n {2}- `b\.ts`：GOTCHA-0002\n- `src\/y\.ts`：ADR-0046、GOTCHA-0002/);
+});
+
 test('不能取代已被取代的条目，提示最新条目', () => {
   const repo = new Repo();
   repo.record('decision', 'A', 'a。');
