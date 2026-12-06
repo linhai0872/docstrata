@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, sep } from 'node:path';
 import { formatReport, reportJson, runCheck, scanDocsGovernance } from './check.ts';
-import { isInitialized, loadConfig, writeDefaultConfig } from './config.ts';
+import { CONFIG_FILE, isInitialized, loadConfig, writeDefaultConfig } from './config.ts';
 import {
   ACTIVE_STATUSES,
   ADR_DIR,
@@ -30,13 +30,17 @@ const TITLE_MAX = 30;
 const REF_LIST_MAX = 30;
 const HOOK_BEGIN = '# docstrata:begin';
 const HOOK_END = '# docstrata:end';
+// 钩子存放在 .git/hooks，所有分支和 worktree 共用，所以只在当前检出的内容初始化过 docstrata 时才检查。
+// 这里用 if 包住而不是提前 exit，因为这段代码会插在已有钩子的前面，提前退出会跳过原有的钩子逻辑。
 const HOOK_SNIPPET = [
   HOOK_BEGIN,
-  'if ! command -v docstrata >/dev/null 2>&1; then',
-  '  echo "docstrata: 未在 PATH 中找到 docstrata，请安装后再提交（或临时用 git commit --no-verify）" >&2',
-  '  exit 1',
+  `if [ -f ${CONFIG_FILE} ]; then`,
+  '  if ! command -v docstrata >/dev/null 2>&1; then',
+  '    echo "docstrata: 未在 PATH 中找到 docstrata，请安装后再提交（或临时用 git commit --no-verify）" >&2',
+  '    exit 1',
+  '  fi',
+  '  DOCSTRATA_OUT=$(docstrata check --no-write 2>&1) || { printf \'%s\\n\' "$DOCSTRATA_OUT" >&2; exit 1; }',
   'fi',
-  'DOCSTRATA_OUT=$(docstrata check --no-write 2>&1) || { printf \'%s\\n\' "$DOCSTRATA_OUT" >&2; exit 1; }',
   HOOK_END,
 ].join('\n');
 

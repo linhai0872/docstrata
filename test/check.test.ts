@@ -142,3 +142,16 @@ test('init 挂载 git pre-commit 钩子：保留已有 shell 钩子、拒绝修�
   assert.equal(passed.code, 0, passed.stderr);
   assert.equal(repo.git('status', '--short').trim(), '');
 });
+
+test('pre-commit 钩子在没有初始化 docstrata 的分支上不拦截提交', () => {
+  const repo = new Repo();
+  repo.git('add', '-A');
+  repo.git('commit', '-q', '-m', 'docstrata init');
+  // 钩子存放在 .git/hooks，所有分支共用；切到没有 .docstrata/ 的分支时应当直接放行。
+  repo.git('checkout', '-q', '--orphan', 'plain');
+  repo.git('rm', '-rfq', '.');
+  repo.write('docs/NOTES.md', '# 散放的笔记\n');
+  repo.git('add', '-A');
+  const r = repo.gitRun('commit', '-m', 'no docstrata here');
+  assert.equal(r.code, 0, r.stderr);
+});

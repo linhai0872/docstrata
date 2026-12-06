@@ -1292,11 +1292,13 @@ var HOOK_BEGIN = "# docstrata:begin";
 var HOOK_END = "# docstrata:end";
 var HOOK_SNIPPET = [
   HOOK_BEGIN,
-  "if ! command -v docstrata >/dev/null 2>&1; then",
-  '  echo "docstrata: \u672A\u5728 PATH \u4E2D\u627E\u5230 docstrata\uFF0C\u8BF7\u5B89\u88C5\u540E\u518D\u63D0\u4EA4\uFF08\u6216\u4E34\u65F6\u7528 git commit --no-verify\uFF09" >&2',
-  "  exit 1",
+  `if [ -f ${CONFIG_FILE} ]; then`,
+  "  if ! command -v docstrata >/dev/null 2>&1; then",
+  '    echo "docstrata: \u672A\u5728 PATH \u4E2D\u627E\u5230 docstrata\uFF0C\u8BF7\u5B89\u88C5\u540E\u518D\u63D0\u4EA4\uFF08\u6216\u4E34\u65F6\u7528 git commit --no-verify\uFF09" >&2',
+  "    exit 1",
+  "  fi",
+  `  DOCSTRATA_OUT=$(docstrata check --no-write 2>&1) || { printf '%s\\n' "$DOCSTRATA_OUT" >&2; exit 1; }`,
   "fi",
-  `DOCSTRATA_OUT=$(docstrata check --no-write 2>&1) || { printf '%s\\n' "$DOCSTRATA_OUT" >&2; exit 1; }`,
   HOOK_END
 ].join("\n");
 var SHELL_SHEBANG_RE = /^#!\s*(?:\/usr\/bin\/env\s+(?:-S\s+)?(?:sh|bash|zsh|dash)|(?:\/[\w.-]+)*\/(?:sh|bash|zsh|dash))(?:\s|$)/;
