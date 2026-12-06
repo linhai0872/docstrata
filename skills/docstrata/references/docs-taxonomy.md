@@ -1,34 +1,57 @@
-# 整理 `docs/` 目录与文件名
+# 整理 `docs/` 的目录与文件名
 
-把散乱的文档按用途放进固定子目录，把给人读的文档改成清晰的中文文件名，之后交由 `docstrata check` 在提交前持续把关。
+文档散放在各处、文件名随意时，人和 agent 都很难判断一份文档是什么、现在是否还有用。这份参考说明如何把 `docs/` 下的文档按用途放进固定的子目录，并把给人阅读的文档改成中文文件名。整理完成后，`docstrata check` 会在每次提交前检查这些规则。
 
-## 目录分工和命名规则
+移动、重命名和删除文档都需要用户先确认，因为只有用户知道哪些文档还在使用、哪些文件名被其他系统引用。
 
-以下是默认结构，可以在 `.docstrata/config.json` 的 `docDirs` 和 `keepOriginalNames` 里按项目调整：
+## 规则
 
-| 目录 | 存放内容 | 命名要求 |
+`docstrata check` 只检查 `docs/` 下的 `.md` 文件，规则有三条：
+
+1. **`docs/` 根目录只放少数几个文件。** 包括 `docs/INDEX.md`、`docs/prd.md` 和配置中豁免的文件名。
+2. **其余文档放进规定的子目录。** 默认的子目录见下表。
+3. **给人阅读的文档，文件名要包含中文。** 被程序或其他团队按原名引用的文件可以豁免。
+
+| 目录 | 存放的内容 | 文件名 |
 |---|---|---|
-| `docs/adr/` | 决策、被否方案、实验数据和外部限制 | 由 `docstrata record` 自动生成 `0001-<结论标题>.md` |
-| `docs/specs/` | 需求文档、设计方案和接口契约（如 `*.openapi.yaml`） | 给人读的 `.md` 用中文名；程序或跨团队按原名引用的保持原名 |
-| `docs/guides/` | 联调说明、测试手册、验收和运维步骤 | 中文名，例如 `MIS联调测试指南.md` |
-| `docs/architecture/` | 系统架构图、数据流和模块说明 | 中文名（非 `.md` 图表或 HTML 文件不检查） |
-| `docs/knowledge/` | 业务规则和外部参考资料（`raw/` 放原始材料，不检查） | 中文名 |
-| `docs/archive/` | 已归档的历史评测、原型记录、旧文档和迁移台账 | 不检查命名和断链 |
+| `docs/adr/` | 决策、被否决的方案、实验数据和外部限制 | 由 `docstrata record` 生成，不检查 |
+| `docs/specs/` | 需求文档、设计方案和接口契约 | 中文 |
+| `docs/guides/` | 联调说明、测试手册、验收和运维步骤 | 中文，例如 `MIS联调测试指南.md` |
+| `docs/architecture/` | 系统架构、数据流和模块说明 | 中文 |
+| `docs/knowledge/` | 业务规则和外部参考资料 | 中文。`raw/` 子目录存放原始材料，不检查 |
+| `docs/archive/` | 已经归档的旧文档、历史评测和迁移台账 | 不检查 |
 
-`docs/` 根目录只放 `docs/INDEX.md`、`docs/prd.md` 以及 `keepOriginalNames` 豁免的文件（如 `README.md`、`GLOSSARY.md`、`*.openapi.*`）。
+允许的子目录和豁免的文件名分别由 `.docstrata/config.json` 的 `docDirs` 和 `keepOriginalNames` 决定。默认豁免的文件名是 `README.md`、`INDEX.md`、`prd.md`、`GLOSSARY.md`、`GLOSSARY-MAP.md`、`CONTEXT.md`、`*.openapi.*` 和 `apifox-*`。
 
-## 操作步骤
+## 步骤
 
-1. **先只读盘点。** 运行 `docstrata docs`（或 `docstrata docs --json`），列出 `docs/` 下目录或文件名不合规的文档，快速浏览内容判断它们现在还有没有用。
-2. **把建议表交给用户确认。** 动手移动或删除之前，先输出一份四列建议表：
-   - `原路径`
-   - `建议动作`（保留归位、并入 ADR、移入 archive 或删除）
-   - `目标路径与文件名`（程序或外部团队按原名引用的文件注明保持原名，并建议加入 `keepOriginalNames`）
-   - `理由`（一句话）
-3. **等用户点头后再改。**
-   - 用 `git mv` 移动和重命名文件，保留提交历史。
-   - 需要保持原名的文件，把文件名模式写进 `.docstrata/config.json` 的 `keepOriginalNames`，不强行改中文名。
-   - 同步修正因为移动文件而失效的 Markdown 链接。
-4. **运行检查验收。** 运行 `docstrata check`，修掉所有 `doc-dir`、`doc-name` 和 `broken-link` 错误，并刷新 `docs/INDEX.md`。
+### 1. 盘点
 
-完成标准：只执行了用户同意的移动和删除，没有擅自动未确认的文件，`docstrata check` 退出码为 0。
+运行 `docstrata docs`。这个命令只读取文件，不做任何修改。它列出 `docs/` 下的每份文档，并标明是否合规：“目录不合规”表示文档放在根目录或规定之外的子目录，“需中文命名”表示文件名中没有中文。
+
+请打开不合规的文档浏览内容，判断它现在是否还有用、属于哪一类。旧版 docstrata 的文件（`docs/dev.md`、`docs/requirements.md`、`docs/wiki.md`、`docs/repo-wiki.md`）也会被列为“目录不合规”。它们需要拆分内容，请按 [migrate.md](migrate.md) 处理，不要直接移动。
+
+### 2. 把建议交给用户确认
+
+修改任何文件之前，先给出一份建议表：
+
+| 原路径 | 建议的处理 | 目标路径和文件名 | 理由 |
+|---|---|---|---|
+
+“建议的处理”有四种：移入对应的子目录并改名、把内容并入某条 ADR、移入 `docs/archive/`、删除。文件被程序或其他团队按原名引用时，建议保持原名，并在表中注明需要加入 `keepOriginalNames`。
+
+新增子目录或豁免的文件名等于修改检查规则，同样需要列在表中，由用户决定。
+
+### 3. 执行用户同意的部分
+
+- 用 `git mv` 移动和重命名文件，这样可以保留提交历史。
+- 需要保持原名的文件，把文件名或通配模式加入 `.docstrata/config.json` 的 `keepOriginalNames`。
+- 修正因为移动文件而失效的 Markdown 链接。
+
+用户没有确认的文件保持原样。
+
+### 4. 验收
+
+运行 `docstrata check`，修正所有 `doc-dir`、`doc-name` 和 `broken-link` 错误。这个命令会同时更新 `docs/INDEX.md` 中的文档列表。
+
+完成标准：只执行了用户同意的移动、重命名和删除，`docstrata check` 不再报告 `doc-dir`、`doc-name` 和 `broken-link` 错误。用户决定暂不处理的文档仍会被报告，请在汇报中逐一列出。
