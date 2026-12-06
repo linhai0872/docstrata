@@ -78,7 +78,7 @@ Claude Code 2.1.275 之前的版本分两步执行：先 `/plugin marketplace ad
 
 ```bash
 npx skills add linhai0872/docstrata
-npm i -g github:linhai0872/docstrata
+npm i -g https://github.com/linhai0872/docstrata/tarball/main
 ```
 
 需要 Node.js 18 及以上版本。

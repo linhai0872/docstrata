@@ -11,7 +11,7 @@ description: 把代码里看不出来的项目背景（方案取舍、被否决�
 
 ## 开始之前
 
-1. **确认命令可用。** 运行 `docstrata --help`。命令不存在时，请告诉用户并在他同意后安装：`npm i -g github:linhai0872/docstrata`（需要 Node.js 18 及以上）。提交前的钩子同样要调用这个命令，命令不在 `PATH` 中时提交会被拦住。
+1. **确认命令可用。** 运行 `docstrata --help`。命令不存在时，请告诉用户并在他同意后安装：`npm i -g https://github.com/linhai0872/docstrata/tarball/main`（需要 Node.js 18 及以上）。提交前的钩子同样要调用这个命令，命令不在 `PATH` 中时提交会被拦住。
 2. **确认项目已经初始化。** 项目根目录有 `.docstrata/config.json`，并且 `AGENTS.md` 中有以 `<!-- docstrata:begin` 开头的一行，说明已经初始化。否则先按“为项目初始化”一节执行，因为在未初始化的项目里 `docstrata record` 不会创建 `AGENTS.md` 入口，之后的会话看不到这条记录。
 
 ## 什么值得记

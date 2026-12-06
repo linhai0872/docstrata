@@ -85,7 +85,7 @@ On Claude Code versions before 2.1.275, use two steps: `/plugin marketplace add 
 
 ```bash
 npx skills add linhai0872/docstrata
-npm i -g github:linhai0872/docstrata
+npm i -g https://github.com/linhai0872/docstrata/tarball/main
 ```
 
 Requires Node.js 18+.
