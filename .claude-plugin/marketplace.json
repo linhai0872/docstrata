@@ -8,7 +8,7 @@
     {
       "name": "docstrata",
       "source": "./",
-      "description": "项目级 context 管理：决策与踩坑当场记录成条目，hooks 注入 INDEX、检测过期、督促补录。"
+      "description": "把代码里看不出来的项目背景记成 docs/adr/ 下的 ADR，维护 AGENTS.md 入口，并在提交前检查 docs/ 的目录和文件名。"
     }
   ]
 }

@@ -115,7 +115,7 @@ test('migrate 台账硬数据核验：漏掉日期、实测比例或代码标识
 
   // 边界防误判：1800ms 和 hunter_fallback_v2 不应被当作保留了 800ms 和 hunter_fallback
   repo.write(
-    'docs/adr/0001-不做-hunter-兜底.md',
+    'docs/adr/0001-不做Hunter兜底.md',
     '---\nstatus: accepted\ncreated: 2026-12-06\n---\n\n# 不做 Hunter 兜底\n\n2026-07-15 实测 `hunter_fallback_v2` 在 20 家样本中 13/20 搭错，平均耗时 1800ms。\n',
   );
   const partialMatch = repo.run(['migrate', '--archive', 'docs/dev.md']);
@@ -125,7 +125,7 @@ test('migrate 台账硬数据核验：漏掉日期、实测比例或代码标识
 
   // 补齐硬数据后通过
   repo.write(
-    'docs/adr/0001-不做-hunter-兜底.md',
+    'docs/adr/0001-不做Hunter兜底.md',
     '---\nstatus: accepted\ncreated: 2026-12-06\n---\n\n# 不做 Hunter 兜底\n\n2026-07-15 实测 `hunter_fallback` 在 20 家样本中 13/20 搭错，平均耗时 800ms，因此否决。\n',
   );
   const passed = repo.run(['migrate', '--archive', 'docs/dev.md']);
@@ -183,6 +183,19 @@ test('旧格式 INDEX 被识别为待迁移；归档后重新生成', () => {
   repo.run(['migrate', '--archive', 'docs/INDEX.md']);
   assert.match(repo.read('docs/INDEX.md'), /docstrata:begin/);
   assert.match(repo.read('docs/archive/INDEX.md'), /手写导航/);
+});
+
+test('record 不改动手写的旧 INDEX，归档之后才生成新索引', () => {
+  const repo = new Repo({ init: false });
+  const handwritten = '# INDEX\n\n手写导航。\n';
+  repo.write('docs/INDEX.md', handwritten);
+  repo.run(['init']);
+  assert.equal(repo.record('A', 'a。').code, 0);
+  assert.equal(repo.read('docs/INDEX.md'), handwritten);
+  assert.match(repo.run(['migrate']).stdout, /docs\/INDEX\.md/);
+  repo.run(['migrate', '--archive', 'docs/INDEX.md']);
+  assert.equal(repo.read('docs/archive/INDEX.md'), handwritten);
+  assert.match(repo.read('docs/INDEX.md'), /ADR-0001/);
 });
 
 test('index 保留生成区外的手写内容', () => {

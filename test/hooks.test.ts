@@ -38,7 +38,7 @@ test('启用 stopHook=block 后：本轮已 record 或改写 ADR 正文时不提
   assert.equal(stopResult(repo, { transcript_path: repo.transcript(2, { reply: OPTIONS_REPLY }) }), null);
 
   // 仅改写正文也不提醒
-  const file = 'docs/adr/0001-缓存淘汰用-lru.md';
+  const file = 'docs/adr/0001-缓存淘汰用LRU.md';
   repo.write(file, repo.read(file).replace('x。', '原为 LRU，改为 LFU。'));
   assert.equal(stopResult(repo, { transcript_path: repo.transcript(3, { reply: OPTIONS_REPLY }) }), null);
 });

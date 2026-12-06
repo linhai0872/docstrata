@@ -124,11 +124,12 @@ export function nextNumber(entries: Entry[]): number {
   return max + 1;
 }
 
+// 文件名按标题原样生成：保留大小写，去掉空格和标点，只在两个英文或数字字符之间保留横杠。
 export function slugify(title: string): string {
   const slug = title
-    .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/^-+|-+$/g, '')
+    .replace(/-(?![A-Za-z0-9])|(?<![A-Za-z0-9])-/g, '');
   return [...slug].slice(0, 48).join('').replace(/-+$/, '') || 'entry';
 }
 

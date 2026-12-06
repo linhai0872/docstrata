@@ -45,7 +45,7 @@ test('写作 lint：含"等"的词不误报开放列举；行号对应文件实�
   repo.record('A', '第一段。\n\n已验证大报告、幂等 upsert、投影与相等比较。\n\n支持 A、B 等。');
   const warnings = JSON.parse(repo.run(['check', '--json']).stdout).warnings;
   assert.equal(warnings.length, 1, JSON.stringify(warnings));
-  const lines = repo.read('docs/adr/0001-a.md').split('\n');
+  const lines = repo.read('docs/adr/0001-A.md').split('\n');
   assert.equal(lines[warnings[0].line - 1], '支持 A、B 等。');
 });
 

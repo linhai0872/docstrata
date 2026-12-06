@@ -19,14 +19,14 @@ test('check 阻断：实测断言在同段缺少测试条件且无 recheck-when 
 
   // 同段补日期/样本量 → 通过
   repo.write(
-    'docs/adr/0001-不用-hunter-兜底.md',
+    'docs/adr/0001-不用Hunter兜底.md',
     '---\nstatus: accepted\ncreated: 2026-12-06\n---\n\n# 不用 Hunter 兜底\n\n2026-07 实测 20 家公司中 13 家搭错，不用于兜底。\n',
   );
   assert.equal(checkJson(repo).code, 0);
 
   // 无日期但提供 recheck-when → 通过
   repo.write(
-    'docs/adr/0001-不用-hunter-兜底.md',
+    'docs/adr/0001-不用Hunter兜底.md',
     '---\nstatus: accepted\nrecheck-when: Hunter 升级企业匹配接口后\ncreated: 2026-12-06\n---\n\n# 不用 Hunter 兜底\n\n实测命中率过低，暂不使用。\n',
   );
   assert.equal(checkJson(repo).code, 0);

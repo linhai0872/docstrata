@@ -1,7 +1,7 @@
 {
   "name": "docstrata",
   "version": "3.0.0-alpha.1",
-  "description": "Project-level context manager for coding agents: decisions and gotchas as entries, kept fresh by deterministic checks.",
+  "description": "Project context for coding agents: records decisions, rejected options, measurements and external constraints as ADRs under docs/adr/, keeps an AGENTS.md entry in sync, and checks docs/ before each commit.",
   "license": "MIT",
   "type": "module",
   "bin": {

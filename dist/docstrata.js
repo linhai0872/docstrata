@@ -302,7 +302,7 @@ function nextNumber(entries) {
   return max + 1;
 }
 function slugify(title) {
-  const slug = title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
+  const slug = title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").replace(/-(?![A-Za-z0-9])|(?<![A-Za-z0-9])-/g, "");
   return [...slug].slice(0, 48).join("").replace(/-+$/, "") || "entry";
 }
 function orderData(data) {
@@ -561,9 +561,9 @@ function renderAgentsBlock(entries, config) {
     return out.join("\n");
   }
   if (active.length <= config.agentsInlineMax) {
-    out.push(`### \u73B0\u884C ADR\uFF08${active.length} \u6761 \xB7 \u5B8C\u6574\u7D22\u5F15\u89C1 [docs/INDEX.md](docs/INDEX.md)\uFF09`, "");
+    out.push(`### \u73B0\u884C ADR\uFF08${active.length} \u6761\uFF09`, "", "\u5168\u6587\u5728 `docs/adr/` \u4E0B\uFF0C\u6587\u4EF6\u540D\u4EE5\u7F16\u53F7\u5F00\u5934\u3002", "");
     for (const e of active) {
-      out.push(`- [${e.id}](${encodeLinkTarget(e.file)}) ${sanitizeInline(e.title)}${sourceHint(e)}${recheckHint(e)}`);
+      out.push(`- ${e.id} ${sanitizeInline(e.title)}${sourceHint(e)}`);
     }
   } else {
     out.push(`### \u6309\u4EE3\u7801\u4F4D\u7F6E\u7D22\u5F15\uFF08\u5171 ${active.length} \u6761\u73B0\u884C ADR \xB7 \u5B8C\u6574\u6E05\u5355\u89C1 [docs/INDEX.md](docs/INDEX.md)\uFF09`, "");
@@ -1286,6 +1286,7 @@ function checkLedger(root, file, ledger, entries, archivingBatch = []) {
 // src/commands.ts
 var UserError = class extends Error {
 };
+var TITLE_MAX = 30;
 var REF_LIST_MAX = 30;
 var HOOK_BEGIN = "# docstrata:begin";
 var HOOK_END = "# docstrata:end";
@@ -1399,9 +1400,13 @@ function record(root, a) {
   if (a.sources.length && inGit && matchFiles(root, a.sources).length === 0) {
     lines.push(`\u63D0\u793A\uFF1Asources \u6CA1\u6709\u5339\u914D\u5230\u4EFB\u4F55\u6587\u4EF6\uFF1A${a.sources.join(", ")}`);
   }
-  lines.push(...changedLine(rebuildIndexes(root, loadEntries(root))));
-  const issues = lintProse(file, body);
-  if (issues.length) lines.push("\u5199\u4F5C\u63D0\u793A\uFF1A", ...issues.map((i) => `  [${i.rule}] ${i.message}`));
+  lines.push(...changedLine(rebuildIndexes(root, loadEntries(root), { skipLegacyIndex: true })));
+  const tips = lintProse(file, body).map((i) => `  [${i.rule}] ${i.message}`);
+  const titleLength = [...title].length;
+  if (titleLength > TITLE_MAX) {
+    tips.unshift(`  [title-length] \u6807\u9898 ${titleLength} \u5B57\uFF0C\u8D85\u8FC7 ${TITLE_MAX} \u5B57\uFF1A\u6807\u9898\u4F1A\u8FDB\u5165 AGENTS.md \u6E05\u5355\u548C\u6587\u4EF6\u540D\uFF0C\u8BF7\u5199\u6210\u4E00\u53E5\u77ED\u7ED3\u8BBA`);
+  }
+  if (tips.length) lines.push("\u5199\u4F5C\u63D0\u793A\uFF1A", ...tips);
   return { out: lines.join("\n"), code: 0 };
 }
 function check(root, json, noWrite = false) {
@@ -1628,7 +1633,7 @@ ${migratePlan(legacy)}`, code: 0 };
     else if (needsLedger(file)) lines.push(`\u53F0\u8D26 ${ledgerPath(file)} \u4FDD\u7559\uFF0C\u8BB0\u5F55\u6BCF\u4E2A\u5355\u5143\u7684\u53BB\u5411`);
     if (refs.length) lines.push(`--force \u8DF3\u8FC7 ${refs.length} \u5904\u5931\u6548\u5F15\u7528\uFF1A`, ...refList);
   }
-  lines.push(...changedLine(rebuildIndexes(root, loadEntries(root))));
+  lines.push(...changedLine(rebuildIndexes(root, loadEntries(root), { skipLegacyIndex: true })));
   return { out: lines.join("\n"), code: 0 };
 }
 function ledgerProblems(root, file, entries, batch) {

@@ -4,7 +4,7 @@
 
 <!-- docstrata:begin 以下由 docstrata 生成，手改会被覆盖 -->
 
-## 有效 ADR · adr/（19 条）
+## 有效 ADR · adr/（21 条）
 
 - [ADR-0008](adr/0008-固定骨架-自由内容.md) 固定骨架 + 自由内容
 - [ADR-0010](adr/0010-信息质量问题走统一方法论-不逐个打补丁.md) 信息质量问题走统一方法论，不逐个打补丁
@@ -25,17 +25,19 @@
 - [ADR-0060](adr/0060-取消-sources-hash-过期拦截-改用条件核对与-git-pre-commit-检查.md) 取消 sources-hash 过期拦截，改用条件核对与 Git pre-commit 检查
 - [ADR-0061](adr/0061-整条推翻时写新条目取代并删除旧文件-docs-adr-只保留现行有效条目.md) 整条推翻时写新条目取代并删除旧文件，docs/adr/ 只保留现行有效条目
 - [ADR-0062](adr/0062-开放列举-lint-的-等-仅匹配紧跟标点或行尾-排除-幂等-相等-等复合词.md) 开放列举 lint 的“等”仅匹配紧跟标点或行尾，排除“幂等”“相等”复合词
+- [ADR-0063](adr/0063-AGENTS-md清单每行只留编号标题和代码路径.md) AGENTS.md 清单每行只留编号、标题和代码路径
+- [ADR-0064](adr/0064-ADR文件名按标题原样生成不转小写.md) ADR 文件名按标题原样生成，不转小写
 
 ## 按代码位置 · 改动这些文件前，先打开对应条目
 
 - `hooks/hooks.json`：ADR-0032
-- `skills/docstrata/references/writing.md`：ADR-0048
+- `skills/docstrata/SKILL.md`：ADR-0048
 - `src/`
   - `check.ts`：ADR-0059、ADR-0060、ADR-0061
-  - `commands.ts`：ADR-0035、ADR-0053、ADR-0060、ADR-0061
-  - `entries.ts`：ADR-0059
+  - `commands.ts`：ADR-0035、ADR-0053、ADR-0060、ADR-0061、ADR-0064
+  - `entries.ts`：ADR-0059、ADR-0064
   - `hooks.ts`：ADR-0032、ADR-0060
-  - `index-gen.ts`：ADR-0059
+  - `index-gen.ts`：ADR-0059、ADR-0063
   - `ledger.ts`：ADR-0053
   - `lint.ts`：ADR-0048、ADR-0062
 - `test/migrate.test.ts`：ADR-0035

@@ -17,9 +17,7 @@
 | `docs/dev.md`、`docs/requirements.md` | 建立台账，逐节拆分 |
 | `docs/gotchas/` | 逐条迁入 `docs/adr/`，见第 5 步 |
 
-请在第一次运行 `docstrata record` 之前归档手写的 `docs/INDEX.md`。`docstrata record` 会在这个文件末尾追加托管区，此后 CLI 不再把它识别为旧文件，手写的旧内容就会留在新索引里。
-
-直接归档的命令是 `docstrata migrate --archive <文件>`。
+直接归档的命令是 `docstrata migrate --archive <文件>`。请先归档手写的 `docs/INDEX.md`，因为它归档之前 CLI 不会生成新的索引。
 
 ## 2. 生成台账
 

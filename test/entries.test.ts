@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { Repo } from './helpers.ts';
@@ -9,12 +9,42 @@ test('record 写入统一 docs/adr/、分配编号并同步 INDEX 与 AGENTS.md'
   const r = repo.record('用 Postgres 存会话', '选 Postgres：已有运维经验。否决 Redis：需要持久化。', '--recheck-when', '引入多区域部署时');
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /已记录 ADR-0001/);
-  const text = repo.read('docs/adr/0001-用-postgres-存会话.md');
+  const text = repo.read('docs/adr/0001-用Postgres存会话.md');
   assert.match(text, /^---\nstatus: accepted\nrecheck-when: 引入多区域部署时\ncreated: \d{4}-\d{2}-\d{2}\n---/);
   assert.match(text, /\n# 用 Postgres 存会话\n\n选 Postgres/);
-  assert.match(repo.read('docs/INDEX.md'), /\[ADR-0001\]\(adr\/0001-用-postgres-存会话\.md\) 用 Postgres 存会话 · 重查：引入多区域部署时/);
-  assert.match(repo.read('AGENTS.md'), /\[ADR-0001\]\(docs\/adr\/0001-用-postgres-存会话\.md\) 用 Postgres 存会话/);
+  assert.match(repo.read('docs/INDEX.md'), /\[ADR-0001\]\(adr\/0001-用Postgres存会话\.md\) 用 Postgres 存会话 · 重查：引入多区域部署时/);
+  assert.match(repo.read('AGENTS.md'), /^- ADR-0001 用 Postgres 存会话$/m);
   assert.match(repo.read('CLAUDE.md'), /@AGENTS\.md/);
+});
+
+test('AGENTS.md 清单每行只有编号、标题和代码路径，不带链接，也不指向 INDEX', () => {
+  const repo = new Repo();
+  repo.write('src/a.ts', 'a\n');
+  repo.write('src/b.ts', 'b\n');
+  repo.record('决策一', '一。', '--sources', 'src/a.ts,src/b.ts', '--recheck-when', '换数据库时');
+  const agents = repo.read('AGENTS.md');
+  assert.match(agents, /^- ADR-0001 决策一 · `src\/a\.ts` \+1$/m);
+  assert.doesNotMatch(agents, /\]\(docs\/adr\//);
+  assert.doesNotMatch(agents, /INDEX\.md/);
+  assert.match(agents, /`docs\/adr\/`/);
+});
+
+test('文件名保留大小写，去掉空格和标点，只在英文词之间保留横杠', () => {
+  const repo = new Repo();
+  assert.equal(repo.record('取消 sources-hash 拦截，改用 Git pre-commit', '正文。').code, 0);
+  assert.equal(repo.record('Use TypeScript', '正文。').code, 0);
+  const names = readdirSync(join(repo.root, 'docs/adr'));
+  assert.ok(names.includes('0001-取消sources-hash拦截改用Git-pre-commit.md'), names.join(' '));
+  assert.ok(names.includes('0002-Use-TypeScript.md'), names.join(' '));
+});
+
+test('标题超过 30 字时 record 给出写作提示，不超过时不提示', () => {
+  const repo = new Repo();
+  const short = repo.record('会话存储用 Postgres', '正文。');
+  assert.doesNotMatch(short.stdout, /title-length/);
+  const long = repo.record('取消按代码哈希自动判定过期的拦截机制并改用读取时核对条件加提交前检查', '正文。');
+  assert.equal(long.code, 0, long.stderr);
+  assert.match(long.stdout, /\[title-length\]/);
 });
 
 test('兼容旧位置参数 decision / gotcha，均写入 docs/adr/', () => {
@@ -24,7 +54,7 @@ test('兼容旧位置参数 decision / gotcha，均写入 docs/adr/', () => {
   assert.equal(r1.code, 0, r1.stderr);
   assert.equal(r2.code, 0, r2.stderr);
   assert.match(r2.stdout, /已记录 ADR-0002/);
-  assert.ok(existsSync(join(repo.root, 'docs/adr/0002-g.md')));
+  assert.ok(existsSync(join(repo.root, 'docs/adr/0002-G.md')));
   assert.ok(!existsSync(join(repo.root, 'docs/gotchas')));
 });
 
@@ -131,7 +161,7 @@ test('--cwd 指定项目目录', () => {
   const other = new Repo({ init: false });
   const r = other.run(['record', '--title', 'A', '--cwd', repo.root], 'a。');
   assert.equal(r.code, 0, r.stderr);
-  assert.ok(existsSync(join(repo.root, 'docs/adr/0001-a.md')));
+  assert.ok(existsSync(join(repo.root, 'docs/adr/0001-A.md')));
   assert.ok(!existsSync(join(other.root, 'docs/adr')));
 });
 

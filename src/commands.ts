@@ -24,6 +24,8 @@ import { referencesTo } from './refs.ts';
 
 export class UserError extends Error {}
 
+// 标题会进入 AGENTS.md 清单和文件名，超过这个字数时提示写短。
+const TITLE_MAX = 30;
 // 归档前列出的失效引用条数上限，其余只给计数。
 const REF_LIST_MAX = 30;
 const HOOK_BEGIN = '# docstrata:begin';
@@ -171,9 +173,14 @@ export function record(root: string, a: RecordArgs): Output {
   if (a.sources.length && inGit && matchFiles(root, a.sources).length === 0) {
     lines.push(`提示：sources 没有匹配到任何文件：${a.sources.join(', ')}`);
   }
-  lines.push(...changedLine(rebuildIndexes(root, loadEntries(root))));
-  const issues = lintProse(file, body);
-  if (issues.length) lines.push('写作提示：', ...issues.map((i) => `  [${i.rule}] ${i.message}`));
+  // 手写的旧 INDEX 留给 migrate 归档，这里不往里追加生成内容。
+  lines.push(...changedLine(rebuildIndexes(root, loadEntries(root), { skipLegacyIndex: true })));
+  const tips = lintProse(file, body).map((i) => `  [${i.rule}] ${i.message}`);
+  const titleLength = [...title].length;
+  if (titleLength > TITLE_MAX) {
+    tips.unshift(`  [title-length] 标题 ${titleLength} 字，超过 ${TITLE_MAX} 字：标题会进入 AGENTS.md 清单和文件名，请写成一句短结论`);
+  }
+  if (tips.length) lines.push('写作提示：', ...tips);
   return { out: lines.join('\n'), code: 0 };
 }
 
@@ -424,7 +431,7 @@ export function migrate(root: string, archive: string[], force: boolean): Output
     else if (needsLedger(file)) lines.push(`台账 ${ledgerPath(file)} 保留，记录每个单元的去向`);
     if (refs.length) lines.push(`--force 跳过 ${refs.length} 处失效引用：`, ...refList);
   }
-  lines.push(...changedLine(rebuildIndexes(root, loadEntries(root))));
+  lines.push(...changedLine(rebuildIndexes(root, loadEntries(root), { skipLegacyIndex: true })));
   return { out: lines.join('\n'), code: 0 };
 }
 

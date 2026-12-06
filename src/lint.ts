@@ -1,4 +1,4 @@
-// 写作 lint：把 references/writing.md 里能机械判定的规则落成检查。
+// 写作 lint：把 skill 中“正文的写法”里能机械判定的规则落成检查。
 // 只报 warning，不阻断；结构性问题（编号、取代链）由 check 报 error。
 
 export interface Issue {

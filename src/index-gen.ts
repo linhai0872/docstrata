@@ -185,9 +185,10 @@ export function renderAgentsBlock(entries: Entry[], config: Config): string {
   }
 
   if (active.length <= config.agentsInlineMax) {
-    out.push(`### 现行 ADR（${active.length} 条 · 完整索引见 [docs/INDEX.md](docs/INDEX.md)）`, '');
+    // 每个会话都会读到这份清单，所以每行只留编号、标题和代码路径；全文按编号到 docs/adr/ 下找。
+    out.push(`### 现行 ADR（${active.length} 条）`, '', '全文在 `docs/adr/` 下，文件名以编号开头。', '');
     for (const e of active) {
-      out.push(`- [${e.id}](${encodeLinkTarget(e.file)}) ${sanitizeInline(e.title)}${sourceHint(e)}${recheckHint(e)}`);
+      out.push(`- ${e.id} ${sanitizeInline(e.title)}${sourceHint(e)}`);
     }
   } else {
     out.push(`### 按代码位置索引（共 ${active.length} 条现行 ADR · 完整清单见 [docs/INDEX.md](docs/INDEX.md)）`, '');

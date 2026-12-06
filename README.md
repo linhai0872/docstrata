@@ -52,7 +52,7 @@
 
 | 产物 | 位置 | 说明 |
 |---|---|---|
-| ADR 记录 | `docs/adr/NNNN-slug.md` | 一条一个文件，记录决策、被否方案、实验数据和外部限制；推翻旧条用 `--supersedes` 写新删旧 |
+| ADR 记录 | `docs/adr/NNNN-<标题>.md` | 一条一个文件，记录决策、被否方案、实验数据和外部限制；推翻旧条用 `--supersedes` 写新删旧 |
 | 入口与索引 | `AGENTS.md`、`CLAUDE.md`、`docs/INDEX.md` | 托管区由 CLI 生成，手写说明放在标记区之外 |
 | 规范文档目录 | `docs/{specs,guides,architecture,knowledge,archive}/` | 给人读的文档使用中文文件名，程序或外部团队按原名引用的文件在配置里豁免 |
 
