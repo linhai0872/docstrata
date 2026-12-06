@@ -4,145 +4,141 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { Repo } from './helpers.ts';
 
-test('record 写入条目、分配编号并重建索引', () => {
+test('record 写入统一 docs/adr/、分配编号并同步 INDEX 与 AGENTS.md', () => {
   const repo = new Repo();
-  const r = repo.record('decision', '用 Postgres 存会话', '选 Postgres：已有运维经验。否决 Redis：需要持久化。');
+  const r = repo.record('用 Postgres 存会话', '选 Postgres：已有运维经验。否决 Redis：需要持久化。', '--recheck-when', '引入多区域部署时');
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /已记录 ADR-0001/);
   const text = repo.read('docs/adr/0001-用-postgres-存会话.md');
-  assert.match(text, /^---\nstatus: accepted\n/);
+  assert.match(text, /^---\nstatus: accepted\nrecheck-when: 引入多区域部署时\ncreated: \d{4}-\d{2}-\d{2}\n---/);
   assert.match(text, /\n# 用 Postgres 存会话\n\n选 Postgres/);
-  assert.match(repo.read('docs/INDEX.md'), /\[ADR-0001\]\(adr\/0001-用-postgres-存会话\.md\) 用 Postgres 存会话/);
-  assert.match(repo.read('docs/adr/README.md'), /ADR-0001/);
+  assert.match(repo.read('docs/INDEX.md'), /\[ADR-0001\]\(adr\/0001-用-postgres-存会话\.md\) 用 Postgres 存会话 · 重查：引入多区域部署时/);
+  assert.match(repo.read('AGENTS.md'), /\[ADR-0001\]\(docs\/adr\/0001-用-postgres-存会话\.md\) 用 Postgres 存会话/);
+  assert.match(repo.read('CLAUDE.md'), /@AGENTS\.md/);
+});
+
+test('兼容旧位置参数 decision / gotcha，均写入 docs/adr/', () => {
+  const repo = new Repo();
+  const r1 = repo.run(['record', 'decision', '--title', 'D'], '正文。');
+  const r2 = repo.run(['record', 'gotcha', '--title', 'G'], '正文。');
+  assert.equal(r1.code, 0, r1.stderr);
+  assert.equal(r2.code, 0, r2.stderr);
+  assert.match(r2.stdout, /已记录 ADR-0002/);
+  assert.ok(existsSync(join(repo.root, 'docs/adr/0002-g.md')));
+  assert.ok(!existsSync(join(repo.root, 'docs/gotchas')));
 });
 
 test('与 Matt 已有 ADR 混排：沿用序列，无 frontmatter 的 ADR 视为 accepted', () => {
   const repo = new Repo();
   repo.write('docs/adr/0001-use-ts.md', '# Use TypeScript\n\nWe use TS because the team knows it.\n');
-  repo.write('docs/adr/0002-old-db.md', '# Old DB\n\nStatus: superseded by ADR-0003\n\nUsed MySQL.\n');
-  repo.write('docs/adr/0003-new-db.md', '# New DB\n\nPostgres.\n');
-  const r = repo.record('decision', 'Next', '正文。');
-  assert.match(r.stdout, /ADR-0004/);
+  repo.write('docs/adr/0002-new-db.md', '# New DB\n\nPostgres.\n');
+  const r = repo.record('Next', '正文。');
+  assert.match(r.stdout, /ADR-0003/);
   const json = JSON.parse(repo.run(['check', '--json']).stdout);
   const status = Object.fromEntries(json.entries.map((e: any) => [e.id, e.status]));
-  assert.deepEqual(status, { 'ADR-0001': 'accepted', 'ADR-0002': 'superseded', 'ADR-0003': 'accepted', 'ADR-0004': 'accepted' });
-  // Matt 的 ADR 文件正文不被改动
+  assert.deepEqual(status, { 'ADR-0001': 'accepted', 'ADR-0002': 'accepted', 'ADR-0003': 'accepted' });
   assert.equal(repo.read('docs/adr/0001-use-ts.md'), '# Use TypeScript\n\nWe use TS because the team knows it.\n');
-});
-
-test('decision 与 gotcha 编号各自独立', () => {
-  const repo = new Repo();
-  repo.record('decision', 'D', '正文。');
-  const r = repo.record('gotcha', 'G', '正文。');
-  assert.match(r.stdout, /GOTCHA-0001/);
-  assert.ok(existsSync(join(repo.root, 'docs/gotchas/0001-g.md')));
 });
 
 test('正文首行是 H1 时作为标题', () => {
   const repo = new Repo();
-  const r = repo.run(['record', 'gotcha'], '# 构建前要先清缓存\n\n现象：旧产物残留。');
+  const r = repo.run(['record'], '# 构建前要先清缓存\n\n现象：旧产物残留。');
   assert.equal(r.code, 0, r.stderr);
-  assert.match(repo.read('docs/gotchas/0001-构建前要先清缓存.md'), /# 构建前要先清缓存\n\n现象/);
+  assert.match(repo.read('docs/adr/0001-构建前要先清缓存.md'), /# 构建前要先清缓存\n\n现象/);
 });
 
-test('缺标题、空正文、未知类型报错且不写文件', () => {
+test('缺标题、空正文、未知位置参数报错且不写文件', () => {
   const repo = new Repo();
-  assert.equal(repo.run(['record', 'decision'], '没有标题的正文').code, 2);
-  assert.equal(repo.record('decision', '标题', '').code, 2);
-  assert.equal(repo.record('note', '标题', '正文').code, 2);
+  assert.equal(repo.run(['record'], '没有标题的正文').code, 2);
+  assert.equal(repo.record('标题', '').code, 2);
+  assert.equal(repo.run(['record', 'note', '--title', '标题'], '正文').code, 2);
   assert.ok(!existsSync(join(repo.root, 'docs/adr/0001-标题.md')));
 });
 
-test('supersede：旧条目改状态、双向指针正确，INDEX 只列有效条目', () => {
+test('supersede：并新删旧，拒绝删除脏文件，新条目继承旧编号与别名且支持短编号查询', () => {
   const repo = new Repo();
-  repo.record('decision', '旧方案', '用 A。', '--alias', 'D7');
-  const r = repo.record('decision', '新方案', '改用 B。', '--supersedes', 'D7');
+  repo.record('旧方案', '用 A。', '--alias', 'D7', '--alias', 'GOTCHA-0003');
+  repo.commitAll('add old');
+
+  // 脏文件保护：有未提交改动时拒绝删除
+  repo.write('docs/adr/0001-旧方案.md', repo.read('docs/adr/0001-旧方案.md') + '\n未提交补充。\n');
+  const dirty = repo.record('新方案', '改用 B。', '--supersedes', 'GOTCHA-3');
+  assert.equal(dirty.code, 2);
+  assert.match(dirty.stderr, /未提交改动/);
+
+  repo.commitAll('commit edit');
+  const r = repo.record('新方案', '改用 B。旧方案 A 因延迟过高被否决。', '--supersedes', 'GOTCHA-3');
   assert.equal(r.code, 0, r.stderr);
-  const old = repo.read('docs/adr/0001-旧方案.md');
-  assert.match(old, /status: superseded/);
-  assert.match(old, /superseded-by: ADR-0002/);
-  assert.match(repo.read('docs/adr/0002-新方案.md'), /supersedes: \[ADR-0001\]/);
-  const index = repo.read('docs/INDEX.md');
-  assert.doesNotMatch(index, /旧方案/);
-  assert.match(index, /有效 1，共 2/);
+  assert.match(r.stdout, /已取代并删除旧条：ADR-0001/);
+  assert.ok(!existsSync(join(repo.root, 'docs/adr/0001-旧方案.md')));
+  const next = repo.read('docs/adr/0002-新方案.md');
+  assert.match(next, /supersedes: \[ADR-0001\]/);
+  assert.match(next, /aliases: \[ADR-0001, D7, GOTCHA-0003\]/);
+  assert.doesNotMatch(repo.read('AGENTS.md'), /旧方案/);
+  assert.match(repo.read('AGENTS.md'), /新方案/);
   assert.equal(repo.run(['check']).code, 0);
+
+  // 继承后的旧编号和旧别名仍可被再次 --supersedes 定位到新条
+  repo.commitAll('commit adr2');
+  const r3 = repo.record('最终方案', '改用 C。', '--supersedes', 'D7');
+  assert.equal(r3.code, 0, r3.stderr);
+  assert.ok(!existsSync(join(repo.root, 'docs/adr/0002-新方案.md')));
+  assert.match(repo.read('docs/adr/0003-最终方案.md'), /aliases: \[ADR-0002, ADR-0001, D7, GOTCHA-0003\]/);
 });
 
-test('INDEX：决策全部列出；有 sources 的踩坑只按代码位置列出，同目录合并', () => {
+test('参数校验：多行 --recheck-when 与缺值选项报错', () => {
   const repo = new Repo();
-  for (let i = 1; i <= 45; i++) repo.write(`docs/adr/${String(i).padStart(4, '0')}-d${i}.md`, `# 决策${i}\n\n正文。\n`);
-  repo.write('docs/gotchas/0001-a.md', '---\nstatus: accepted\nsources: [src/x/a.ts]\n---\n\n# 坑A\n\na。\n');
-  repo.write('docs/gotchas/0002-b.md', '---\nstatus: accepted\nsources: [src/x/b.ts, src/y.ts]\n---\n\n# 坑B\n\nb。\n');
-  repo.write('docs/gotchas/0003-c.md', '---\nstatus: accepted\n---\n\n# 坑C\n\nc。\n');
-  repo.write('docs/adr/0046-e.md', '---\nstatus: accepted\nsources: [src/y.ts]\n---\n\n# 决策E\n\ne。\n');
-  repo.run(['index']);
-  const index = repo.read('docs/INDEX.md');
-  assert.match(index, /\[ADR-0001\]\(adr\/0001-d1\.md\) 决策1\n/);
-  assert.match(index, /\[ADR-0046\]\(adr\/0046-e\.md\) 决策E\n/);
-  assert.match(index, /\[GOTCHA-0003\]\([^)]*\) 坑C/);
-  assert.doesNotMatch(index, /坑A|坑B/);
-  assert.match(index, /- `src\/x\/`\n {2}- `a\.ts`：GOTCHA-0001\n {2}- `b\.ts`：GOTCHA-0002\n- `src\/y\.ts`：ADR-0046、GOTCHA-0002/);
+  const ml = repo.record('A', 'a。', '--recheck-when', '第一行\n第二行');
+  assert.equal(ml.code, 2);
+  assert.match(ml.stderr, /不能包含换行/);
+
+  const missingVal = repo.run(['record', '--title', 'A', '--recheck-when', '--sources', 'src/**'], 'a。');
+  assert.equal(missingVal.code, 2);
+  assert.match(missingVal.stderr, /缺少参数值/);
 });
 
-test('不能取代已被取代的条目，提示最新条目', () => {
-  const repo = new Repo();
-  repo.record('decision', 'A', 'a。');
-  repo.record('decision', 'B', 'b。', '--supersedes', 'ADR-0001');
-  const r = repo.record('decision', 'C', 'c。', '--supersedes', 'ADR-0001');
-  assert.equal(r.code, 2);
-  assert.match(r.stderr, /取代它的是 ADR-0002/);
+test('AGENTS.md 含行内代码里的标记示例时不被误覆盖', () => {
+  const repo = new Repo({ init: false });
+  repo.write('AGENTS.md', '# 手写规范\n\n不要手改 `<!-- docstrata:begin -->` 和 `<!-- docstrata:end -->` 之间的内容。\n');
+  repo.run(['init']);
+  const after = repo.read('AGENTS.md');
+  assert.match(after, /不要手改 `<!-- docstrata:begin -->` 和 `<!-- docstrata:end -->` 之间的内容。/);
+  assert.match(after, /## 项目上下文（docstrata）/);
 });
 
-test('check：有效条目正文带 [过期] 时提示改写正文；deprecated 条目不提示', () => {
+test('AGENTS.md 在有效 ADR 超过 agentsInlineMax 时折叠为代码路径索引 + INDEX 指针', () => {
   const repo = new Repo();
-  repo.write('docs/adr/0001-a.md', '---\nstatus: accepted\n---\n\n# A\n\n保留 30 天 [过期] 见 D35。\n');
-  repo.write('docs/adr/0004-d.md', '---\nstatus: deprecated\n---\n\n# D\n\n旧说法 [过期]。\n');
-  const r = repo.run(['check']);
-  assert.match(r.stdout, /0001-a\.md:\d+ .*\[stale-note\] .*改写成现行结论/);
-  assert.doesNotMatch(r.stdout, /0004-d\.md.*stale-note/);
-});
-
-test('check：改写后的正文引用更晚的条目作出处不报；反引号里的 [过期] 不报', () => {
-  const repo = new Repo();
-  repo.write('docs/adr/0001-a.md', '---\nstatus: accepted\n---\n\n# A\n\n原文长期保留。原为保留 30 天，D3 改为长期保留：要支持重新解析。\n');
-  repo.write('docs/adr/0002-b.md', '---\nstatus: accepted\n---\n\n# B\n\n标注只用 `[过期]`。\n');
-  repo.write('docs/adr/0003-c.md', '---\nstatus: accepted\naliases: [D3]\n---\n\n# C\n\nc。\n');
-  const r = repo.run(['check']);
-  assert.doesNotMatch(r.stdout, /stale-note/);
+  repo.write('.docstrata/config.json', JSON.stringify({ agentsInlineMax: 2 }));
+  repo.write('src/a.ts', 'a\n');
+  repo.record('决策一', '一。', '--sources', 'src/a.ts');
+  repo.record('决策二', '二。');
+  assert.match(repo.read('AGENTS.md'), /现行 ADR（2 条/);
+  repo.record('决策三', '三。');
+  const agents = repo.read('AGENTS.md');
+  assert.match(agents, /按代码位置索引（共 3 条现行 ADR/);
+  assert.match(agents, /- `src\/a\.ts`：ADR-0001/);
+  assert.doesNotMatch(agents, /决策三/);
 });
 
 test('别名重复报错', () => {
   const repo = new Repo();
-  repo.record('decision', 'A', 'a。', '--alias', 'D1');
-  assert.equal(repo.record('decision', 'B', 'b。', '--alias', 'd1').code, 2);
-});
-
-test('check 报告取代链成环、指向不存在的条目、编号重复', () => {
-  const repo = new Repo();
-  repo.write('docs/adr/0001-a.md', '---\nstatus: superseded\nsuperseded-by: ADR-0002\n---\n\n# A\n\na。\n');
-  repo.write('docs/adr/0002-b.md', '---\nstatus: superseded\nsuperseded-by: ADR-0001\n---\n\n# B\n\nb。\n');
-  repo.write('docs/adr/0003-c.md', '---\nsupersedes: [ADR-0099]\n---\n\n# C\n\nc。\n');
-  repo.write('docs/adr/0003-d.md', '# D\n\nd。\n');
-  const r = repo.run(['check']);
-  assert.equal(r.code, 1);
-  assert.match(r.stdout, /取代链成环/);
-  assert.match(r.stdout, /不存在的 ADR-0099/);
-  assert.match(r.stdout, /编号与 .* 重复/);
+  repo.record('A', 'a。', '--alias', 'D1');
+  assert.equal(repo.record('B', 'b。', '--alias', 'd1').code, 2);
 });
 
 test('--cwd 指定项目目录', () => {
   const repo = new Repo();
   const other = new Repo({ init: false });
-  const r = other.run(['record', 'decision', '--title', 'A', '--cwd', repo.root], 'a。');
+  const r = other.run(['record', '--title', 'A', '--cwd', repo.root], 'a。');
   assert.equal(r.code, 0, r.stderr);
   assert.ok(existsSync(join(repo.root, 'docs/adr/0001-a.md')));
   assert.ok(!existsSync(join(other.root, 'docs/adr')));
 });
 
-test('非 git 目录：record 可用，check 跳过过期检测', () => {
+test('非 git 目录：record 与 check 可用', () => {
   const repo = new Repo({ git: false });
-  assert.equal(repo.record('gotcha', 'G', 'g。', '--sources', 'src/**').code, 0);
+  assert.equal(repo.record('G', 'g。', '--sources', 'src/**').code, 0);
   const r = repo.run(['check']);
-  assert.equal(r.code, 0);
-  assert.match(r.stdout, /跳过过期检测/);
+  assert.equal(r.code, 0, r.stdout);
+  assert.match(r.stdout, /跳过断链与代码路径匹配检查/);
 });

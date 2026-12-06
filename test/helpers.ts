@@ -1,10 +1,23 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'cli.ts');
+
+// 在临时目录生成指向当前源码 src/cli.ts 的 docstrata 启动器，避免 pre-commit 测试命中过期 dist。
+const SHIM_DIR = mkdtempSync(join(tmpdir(), 'docstrata-bin-'));
+const SHIM = join(SHIM_DIR, 'docstrata');
+writeFileSync(SHIM, `#!/bin/sh\nexec "${process.execPath}" "${CLI}" "$@"\n`);
+chmodSync(SHIM, 0o755);
+
+function testEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  const pathKey = Object.keys(env).find((k) => k.toLowerCase() === 'path') ?? 'PATH';
+  env[pathKey] = `${SHIM_DIR}${delimiter}${env[pathKey] ?? ''}`;
+  return env;
+}
 
 export interface Run {
   code: number;
@@ -19,6 +32,8 @@ export class Repo {
     this.root = mkdtempSync(join(tmpdir(), 'docstrata-test-'));
     if (opts.git !== false) {
       this.git('init', '-q');
+      // 隔离全局 core.hooksPath，防止测试污染宿主机共享钩子。
+      this.git('config', 'core.hooksPath', join(this.root, '.git', 'hooks'));
       this.git('config', 'user.email', 't@example.com');
       this.git('config', 'user.name', 't');
       this.git('commit', '-q', '--allow-empty', '-m', 'init');
@@ -27,7 +42,20 @@ export class Repo {
   }
 
   git(...args: string[]): string {
-    return execFileSync('git', args, { cwd: this.root, encoding: 'utf8' });
+    return execFileSync('git', args, {
+      cwd: this.root,
+      encoding: 'utf8',
+      env: testEnv(),
+    });
+  }
+
+  gitRun(...args: string[]): Run {
+    const r = spawnSync('git', args, {
+      cwd: this.root,
+      encoding: 'utf8',
+      env: testEnv(),
+    });
+    return { code: r.status ?? -1, stdout: r.stdout, stderr: r.stderr };
   }
 
   write(file: string, content: string): void {
@@ -36,7 +64,7 @@ export class Repo {
   }
 
   read(file: string): string {
-    return readFileSync(join(this.root, file), 'utf8');
+    return readFileSync(join(rootPath(this.root, file)), 'utf8');
   }
 
   commitAll(msg = 'wip'): void {
@@ -49,16 +77,14 @@ export class Repo {
     return { code: r.status ?? -1, stdout: r.stdout, stderr: r.stderr };
   }
 
-  record(kind: string, title: string, body: string, ...flags: string[]): Run {
-    return this.run(['record', kind, '--title', title, ...flags], body);
+  record(title: string, body: string, ...flags: string[]): Run {
+    return this.run(['record', '--title', title, ...flags], body);
   }
 
   hook(event: string, input: object): Run {
     return this.run(['hook', event], JSON.stringify({ cwd: this.root, session_id: 's1', ...input }));
   }
 
-  // 伪造 Claude Code 会话日志：n 条用户发言，外加工具结果和子代理通知作干扰。
-  // reply：最后一条用户发言之前 agent 的回复；askTool：最后一轮里 agent 用 AskUserQuestion 提问并得到回答。
   transcript(humanTurns: number, opts: { reply?: string; askTool?: boolean } = {}): string {
     const assistant = (block: object) => ({ type: 'assistant', message: { role: 'assistant', content: [block] } });
     const lines: object[] = [];
@@ -79,4 +105,8 @@ export class Repo {
     writeFileSync(file, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
     return file;
   }
+}
+
+function rootPath(root: string, file: string): string {
+  return join(root, file);
 }

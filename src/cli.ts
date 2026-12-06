@@ -1,35 +1,37 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import { check, index, init, migrate, migrateLedger, record, UserError, verify, type Output } from './commands.ts';
+import { check, docs, index, init, migrate, migrateLedger, record, UserError, type Output } from './commands.ts';
+import { ConfigError } from './config.ts';
 import { repoRoot } from './git.ts';
-import { sessionStart, stop, type HookInput } from './hooks.ts';
+import { stop, type HookInput } from './hooks.ts';
 
-const HELP = `docstrata — 项目级 context 管理：决策与踩坑一条一个文件，由确定性检查保持新鲜。
+const HELP = `docstrata — 管理随仓库走的项目上下文：记录 ADR、同步 AGENTS.md 入口、检查 docs/ 目录与文件名。
 
-agent 日常：
-  record decision|gotcha --title "<标题>" [--sources "<glob>"] [--supersedes <id>] [--alias <旧编号>]
-                         正文从 stdin 传入；--supersedes 整条取代。只推翻一部分时直接改旧条目正文
-  verify <id>... [--sources "<glob>"]    复核过期条目后刷新核实记录
+日常记录：
+  record --title "<结论标题>" [--sources "<glob>"] [--recheck-when "<重查条件>"] [--supersedes <id>] [--alias <旧编号>]
+                         正文从 stdin 传入；--supersedes 写新 ADR、继承旧别名并删除旧文件
 
-用户偶尔：
-  init                     初始化，检测旧 context
-  check [--json]           校验条目、过期检测、写作 lint，并重建索引
-  index                    重建 docs/INDEX.md 与条目目录 README
+初始化与检查：
+  init                   初始化配置、AGENTS.md 和 CLAUDE.md 入口，以及 git pre-commit 钩子
+  check [--json] [--no-write]
+                         检查条目、实验条件、断链、入口和 docs/ 目录命名；--no-write 为只读模式，供 pre-commit 使用
+  docs [--json]          只读盘点 docs/ 下待整理或缺少中文名的文档
+  index                  重建 docs/INDEX.md、docs/adr/README.md 和 AGENTS.md 托管区
   migrate [--ledger <文件>...] [--archive <文件>...] [--force]
-                           旧 context 迁移计划 / 生成迁移台账 / 校验台账后归档
+                         旧文档迁移计划、生成台账，以及校验硬数据和引用后归档
 
-hooks 调用：
-  hook session-start|stop  读 Claude Code hook 的 stdin JSON
+可选 hook（默认关闭，见 .docstrata/config.json 的 stopHook）：
+  hook stop              读取 Claude Code Stop hook 的 stdin JSON
 
 通用参数：
-  --cwd <目录>             在指定目录所在的项目上执行（默认当前目录）`;
+  --cwd <目录>           在指定目录所在的项目上运行（默认当前目录）`;
 
 interface Args {
   positional: string[];
   flags: Map<string, string[]>;
 }
 
-const BOOLEAN_FLAGS = new Set(['json', 'force', 'help']);
+const BOOLEAN_FLAGS = new Set(['json', 'force', 'help', 'no-write']);
 
 function parseArgs(argv: string[]): Args {
   const positional: string[] = [];
@@ -43,7 +45,13 @@ function parseArgs(argv: string[]): Args {
     const eq = a.indexOf('=');
     const name = eq === -1 ? a.slice(2) : a.slice(2, eq);
     let value = eq === -1 ? undefined : a.slice(eq + 1);
-    if (value === undefined && !BOOLEAN_FLAGS.has(name)) value = argv[++i] ?? '';
+    if (value === undefined && !BOOLEAN_FLAGS.has(name)) {
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith('--')) {
+        throw new UserError(`选项 --${name} 缺少参数值（如需传以 -- 开头的值请用 --${name}=<值>）`);
+      }
+      value = argv[++i];
+    }
     flags.set(name, [...(flags.get(name) ?? []), value ?? 'true']);
   }
   return { positional, flags };
@@ -72,14 +80,11 @@ function runHook(event: string | undefined): void {
   try {
     const raw = readStdin();
     const input: HookInput = raw.trim() ? JSON.parse(raw) : {};
-    if (event === 'session-start') {
-      const out = sessionStart(input);
-      if (out) process.stdout.write(out + '\n');
-    } else if (event === 'stop') {
+    if (event === 'stop') {
       const result = stop(input);
       if (result) process.stdout.write(JSON.stringify(result) + '\n');
     } else {
-      process.stderr.write(`docstrata: 未知 hook 事件 ${event}\n`);
+      process.stderr.write(`docstrata: 未知或已停用的 hook 事件 ${event}\n`);
     }
   } catch (e) {
     process.stderr.write(`docstrata hook ${event} 出错（已放行）：${(e as Error).message}\n`);
@@ -103,15 +108,16 @@ function main(argv: string[]): Output | null {
         title: one(args, 'title'),
         body: readStdin(),
         sources: list(args, 'sources'),
+        recheckWhen: one(args, 'recheck-when'),
         supersedes: list(args, 'supersedes'),
         aliases: list(args, 'alias'),
         slug: one(args, 'slug'),
         status: one(args, 'status'),
       });
-    case 'verify':
-      return verify(root, rest, list(args, 'sources'));
     case 'check':
-      return check(root, args.flags.has('json'));
+      return check(root, args.flags.has('json'), args.flags.has('no-write'));
+    case 'docs':
+      return docs(root, args.flags.has('json'));
     case 'index':
       return index(root);
     case 'init':
@@ -131,7 +137,7 @@ try {
     process.exitCode = result.code;
   }
 } catch (e) {
-  if (e instanceof UserError) {
+  if (e instanceof UserError || e instanceof ConfigError) {
     process.stderr.write(`docstrata: ${e.message}\n`);
     process.exitCode = 2;
   } else {

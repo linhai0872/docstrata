@@ -1,74 +1,139 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ACTIVE_STATUSES, KIND_INFO, KINDS, type Entry, type Kind } from './entries.ts';
+import { loadConfig, type Config } from './config.ts';
+import { ACTIVE_STATUSES, ADR_DIR, type Entry } from './entries.ts';
 
-const BEGIN = '<!-- docstrata:begin 以下由 docstrata index 生成，手改会被覆盖 -->';
+const BEGIN = '<!-- docstrata:begin 以下由 docstrata 生成，手改会被覆盖 -->';
 const END = '<!-- docstrata:end -->';
+const BEGIN_LINE_RE = /^[ \t]*<!-- docstrata:begin[^\n]*-->[ \t]*$/m;
+const END_LINE_RE = /^[ \t]*<!-- docstrata:end -->[ \t]*$/m;
 
 export const INDEX_FILE = 'docs/INDEX.md';
+export const AGENTS_FILE = 'AGENTS.md';
 
-const README_HEAD: Record<Kind, string> = {
-  decision: '# 决策（ADR）\n\n用户拍板的取舍与被否方案。格式兼容 Matt Pocock 的 ADR。\n',
-  gotcha: '# 踩坑\n\n实现中踩过的坑：现象、原因、正确做法。\n',
-};
+const ADR_README_HEAD =
+  '# 项目决策与经验记录（`docs/adr/`）\n\n记录代码里看不出来的关键决策、被否方案、实验数据和外部限制。\n';
 
 const INDEX_HEAD =
-  '# INDEX\n\n本项目的 context 入口。决策与踩坑一条一个文件；改动某条目 sources 覆盖的代码前，先打开该条目。\n';
+  '# INDEX\n\n本项目的上下文索引。决策、实验数据和踩坑统一放在 `docs/adr/`，一条一个文件；改动某条 `sources` 覆盖的代码前，先打开对应条目核对当时的条件。\n';
+
+const AGENTS_HEAD = '# 项目协作说明\n';
+
+export type MarkerState =
+  | { kind: 'none' }
+  | { kind: 'valid'; start: number; end: number }
+  | { kind: 'malformed'; reason: string };
+
+export function findGeneratedRegion(text: string): MarkerState {
+  const b = BEGIN_LINE_RE.exec(text);
+  const e = END_LINE_RE.exec(text);
+  if (!b && !e) return { kind: 'none' };
+  if (b && !e) return { kind: 'malformed', reason: '找到 docstrata:begin 标记，但缺少配对的 <!-- docstrata:end --> 结束行' };
+  if (!b && e) return { kind: 'malformed', reason: '找到 <!-- docstrata:end --> 结束行，但缺少配对的 docstrata:begin 开始行' };
+  const start = b!.index;
+  const endStart = e!.index;
+  if (endStart < start) return { kind: 'malformed', reason: '<!-- docstrata:end --> 出现在 docstrata:begin 之前' };
+  return { kind: 'valid', start, end: endStart + e![0].length };
+}
+
+export function hasValidGeneratedRegion(text: string): boolean {
+  return findGeneratedRegion(text).kind === 'valid';
+}
 
 export function replaceGenerated(existing: string | null, head: string, generated: string): string {
   const region = `${BEGIN}\n\n${generated.trim()}\n\n${END}\n`;
   if (existing === null) return `${head}\n${region}`;
-  const start = existing.indexOf('<!-- docstrata:begin');
-  const end = existing.indexOf(END);
-  if (start === -1 || end === -1 || end < start) return `${existing.trimEnd()}\n\n${region}`;
-  return existing.slice(0, start) + region + existing.slice(end + END.length).replace(/^\n+/, '');
+  const state = findGeneratedRegion(existing);
+  if (state.kind === 'malformed') throw new Error(`托管区标记残缺：${state.reason}`);
+  if (state.kind === 'none') return `${existing.trimEnd()}\n\n${region}`;
+  return existing.slice(0, state.start) + region + existing.slice(state.end).replace(/^\n+/, '');
+}
+
+// 仅转义会破坏 Markdown 链接解析的字符，保留 UTF-8 中文可读性。
+function encodeLinkTarget(relPath: string): string {
+  return relPath.replace(/[% #()<>]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
+}
+
+function sanitizeInline(s: string): string {
+  return s.replace(/[\r\n]+/g, ' ').replace(/<!--|-->/g, '').trim();
 }
 
 function writeIfChanged(root: string, file: string, content: string): boolean {
   const abs = join(root, file);
+  if (existsSync(abs) || lstatSafe(abs)) {
+    const st = lstatSafe(abs);
+    if (st?.isSymbolicLink()) throw new Error(`拒绝覆盖符号链接文件：${file}`);
+  }
   const old = existsSync(abs) ? readFileSync(abs, 'utf8') : null;
   if (old === content) return false;
   writeFileSync(abs, content);
   return true;
 }
 
+function lstatSafe(abs: string) {
+  try {
+    return lstatSync(abs);
+  } catch {
+    return null;
+  }
+}
+
 function sourceHint(e: Entry): string {
   if (e.sources.length === 0) return '';
   const more = e.sources.length > 1 ? ` +${e.sources.length - 1}` : '';
-  return ` · \`${e.sources[0]}\`${more}`;
+  return ` · \`${sanitizeInline(e.sources[0])}\`${more}`;
+}
+
+function recheckHint(e: Entry): string {
+  return e.recheckWhen ? ` · 重查：${sanitizeInline(e.recheckWhen)}` : '';
 }
 
 function readmeLine(e: Entry): string {
-  const name = e.file.split('/').pop();
-  const parts = [`[${e.id}](${name}) ${e.title || '（缺标题）'}`, e.status];
-  if (e.supersededBy) parts.push(`→ ${e.supersededBy}`);
+  const name = e.file.split('/').pop()!;
+  const parts = [`[${e.id}](${encodeLinkTarget(name)}) ${sanitizeInline(e.title) || '（缺标题）'}`, e.status];
   if (e.aliases.length) parts.push(`别名 ${e.aliases.join('、')}`);
-  return `- ${parts.join(' · ')}${sourceHint(e)}`;
+  return `- ${parts.join(' · ')}${sourceHint(e)}${recheckHint(e)}`;
 }
 
-function renderReadme(kind: Kind, entries: Entry[]): string {
-  const list = entries.filter((e) => e.kind === kind);
-  const active = list.filter((e) => ACTIVE_STATUSES.has(e.status)).length;
-  if (list.length === 0) return '暂无条目。';
-  return [`有效 ${active} 条，共 ${list.length} 条。`, '', ...list.map(readmeLine)].join('\n');
+function renderReadme(entries: Entry[]): string {
+  const active = entries.filter((e) => ACTIVE_STATUSES.has(e.status)).length;
+  if (entries.length === 0) return '暂无条目。';
+  return [`有效 ${active} 条，共 ${entries.length} 条。`, '', ...entries.map(readmeLine)].join('\n');
 }
 
-function otherDocs(root: string): string[] {
+function otherDocs(root: string, config: Config): string[] {
   const docs: string[] = [];
   const docsDir = join(root, 'docs');
-  if (existsSync(docsDir)) {
+  const docsStat = lstatSafe(docsDir);
+  if (docsStat?.isDirectory() && !docsStat.isSymbolicLink()) {
     for (const name of readdirSync(docsDir).sort()) {
-      if (name.endsWith('.md') && name !== 'INDEX.md') docs.push(`- [${name}](${name})`);
+      const st = lstatSafe(join(docsDir, name));
+      if (st?.isFile() && !st.isSymbolicLink() && name.endsWith('.md') && name !== 'INDEX.md') {
+        docs.push(`- [${name}](${encodeLinkTarget(name)})`);
+      }
+    }
+    for (const sub of config.docDirs) {
+      if (sub === 'adr' || sub === 'archive') continue;
+      const subDir = join(docsDir, sub);
+      const subStat = lstatSafe(subDir);
+      if (!subStat?.isDirectory() || subStat.isSymbolicLink()) continue;
+      for (const name of readdirSync(subDir).sort()) {
+        const st = lstatSafe(join(subDir, name));
+        if (st?.isFile() && !st.isSymbolicLink() && name.endsWith('.md') && !name.startsWith('.')) {
+          docs.push(`- [${sub}/${name}](${encodeLinkTarget(`${sub}/${name}`)})`);
+        }
+      }
     }
   }
   for (const name of ['GLOSSARY.md', 'GLOSSARY-MAP.md', 'CONTEXT.md']) {
-    if (existsSync(join(root, name))) docs.push(`- [${name}](../${name})`);
+    const st = lstatSafe(join(root, name));
+    if (st?.isFile() && !st.isSymbolicLink()) docs.push(`- [${name}](../${encodeLinkTarget(name)})`);
   }
   return docs;
 }
 
 // 按 sources 的目录分组：同目录多条时目录单列一行，下面缩进列文件名，省掉重复的长前缀。
-function locationLines(active: Entry[]): string[] {
+export function locationLines(active: Entry[]): string[] {
   const byPath = new Map<string, string[]>();
   for (const e of active) for (const s of e.sources) byPath.set(s, [...(byPath.get(s) ?? []), e.id]);
   const byDir = new Map<string, [string, string[]][]>();
@@ -85,61 +150,104 @@ function locationLines(active: Entry[]): string[] {
   return out;
 }
 
-// 决策全部列标题；踩坑数量多、按改动位置查更准，有 sources 的只进"按代码位置"一节。
 export function renderIndex(root: string, entries: Entry[]): string {
+  const config = loadConfig(root);
   const out: string[] = [];
-  const activeAll = entries.filter((e) => ACTIVE_STATUSES.has(e.status));
-  for (const kind of KINDS) {
-    const { dir, label } = KIND_INFO[kind];
-    const rel = dir.replace(/^docs\//, '');
-    const all = entries.filter((e) => e.kind === kind);
-    const active = all.filter((e) => ACTIVE_STATUSES.has(e.status));
-    out.push(`## ${label} · ${rel}/（有效 ${active.length}，共 ${all.length}）`, '');
-    if (active.length === 0) out.push('暂无有效条目。');
-    const located = kind === 'gotcha' ? active.filter((e) => e.sources.length) : [];
-    for (const e of active.filter((x) => !located.includes(x))) {
-      out.push(`- [${e.id}](${rel}/${e.file.split('/').pop()}) ${e.title}`);
-    }
-    if (located.length) out.push(`- 另有 ${located.length} 条有 sources，列在"按代码位置"；按现象查找时搜 ${rel}/ 下的标题`);
-    if (all.length > active.length) {
-      out.push(`- 已取代或废弃的 ${all.length - active.length} 条见 [${rel}/README.md](${rel}/README.md)`);
-    }
-    out.push('');
+  const active = entries.filter((e) => ACTIVE_STATUSES.has(e.status));
+  out.push(`## 有效 ADR · adr/（${active.length} 条）`, '');
+  if (active.length === 0) out.push('暂无有效条目。');
+  for (const e of active) {
+    const rel = `adr/${e.file.split('/').pop()!}`;
+    out.push(`- [${e.id}](${encodeLinkTarget(rel)}) ${sanitizeInline(e.title)}${recheckHint(e)}`);
   }
-  const located = locationLines(activeAll);
+  out.push('');
+  const located = locationLines(active);
   if (located.length) out.push('## 按代码位置 · 改动这些文件前，先打开对应条目', '', ...located, '');
-  const docs = otherDocs(root);
+  const docs = otherDocs(root, config);
   if (docs.length) out.push('## 其他文档', '', ...docs);
   return out.join('\n');
 }
 
-// 重建 INDEX 与各目录 README，返回有改动的文件。
-export function rebuildIndexes(root: string, entries: Entry[]): string[] {
-  const changed: string[] = [];
-  for (const kind of KINDS) {
-    const file = `${KIND_INFO[kind].dir}/README.md`;
-    mkdirSync(join(root, KIND_INFO[kind].dir), { recursive: true });
-    const abs = join(root, file);
-    const old = existsSync(abs) ? readFileSync(abs, 'utf8') : null;
-    if (writeIfChanged(root, file, replaceGenerated(old, README_HEAD[kind], renderReadme(kind, entries)))) changed.push(file);
+export function renderAgentsBlock(entries: Entry[], config: Config): string {
+  const active = entries.filter((e) => ACTIVE_STATUSES.has(e.status));
+  const out: string[] = [
+    '## 项目上下文（docstrata）',
+    '',
+    '- 确定了方案取舍、测出关键数据，或遇到代码里看不出来的外部限制和坑时，当场运行 `docstrata record` 写进 `docs/adr/`（写法见 `docstrata` skill），并在收尾时用一句话告诉用户记了什么。',
+    '- 触及下方列出的结论或改动对应代码路径前，先打开那条 ADR 核对当时的测试条件。条件没变就按既有结论劝阻重提；条件变了就说明原结论测于旧条件，建议先做小样本重测；结论被推翻时用 `--supersedes` 更新。',
+    `- \`docs/\` 下的文档按用途放进固定子目录（${config.docDirs.map((d) => `\`${d}/\``).join('、')}），由人阅读的文档使用中文文件名，程序或跨团队按原名引用的文件除外；提交前先通过 \`docstrata check\`。`,
+    '',
+  ];
+
+  if (active.length === 0) {
+    out.push('当前暂无 ADR。');
+    return out.join('\n');
   }
-  const abs = join(root, INDEX_FILE);
-  const old = existsSync(abs) ? readFileSync(abs, 'utf8') : null;
-  if (writeIfChanged(root, INDEX_FILE, replaceGenerated(old, INDEX_HEAD, renderIndex(root, entries)))) changed.push(INDEX_FILE);
-  return changed;
+
+  if (active.length <= config.agentsInlineMax) {
+    out.push(`### 现行 ADR（${active.length} 条 · 完整索引见 [docs/INDEX.md](docs/INDEX.md)）`, '');
+    for (const e of active) {
+      out.push(`- [${e.id}](${encodeLinkTarget(e.file)}) ${sanitizeInline(e.title)}${sourceHint(e)}${recheckHint(e)}`);
+    }
+  } else {
+    out.push(`### 按代码位置索引（共 ${active.length} 条现行 ADR · 完整清单见 [docs/INDEX.md](docs/INDEX.md)）`, '');
+    const located = locationLines(active);
+    if (located.length) out.push(...located);
+    else out.push('见 [docs/INDEX.md](docs/INDEX.md)。');
+  }
+  return out.join('\n');
 }
 
-// 会话注入用的紧凑版：去掉生成标记和条目链接（文件名带长 slug，占一半篇幅），
-// 条目文件按编号就能找到。
-export function compactIndex(index: string): string {
-  return [
-    '条目文件：docs/adr/<编号>-*.md、docs/gotchas/<编号>-*.md。',
-    '',
-    index
-      .replace(/<!-- docstrata:(begin|end)[^>]*-->\n?/g, '')
-      .replace(/\[((?:ADR|GOTCHA)-\d{4})\]\([^)]*\)/g, '$1')
-      .trim(),
-  ].join('\n');
+export interface PlannedManagedFile {
+  file: string;
+  content: string;
+  changed: boolean;
+}
+
+// 在写盘前一次性算出全部托管文件的期望内容，避免中途出错导致部分写入；同时支持 --no-write 只读比对。
+export function planManagedFiles(
+  root: string,
+  entries: Entry[],
+  opts: { ensureAgents?: boolean; skipLegacyIndex?: boolean } = {},
+): PlannedManagedFile[] {
+  const config = loadConfig(root);
+  const plans: PlannedManagedFile[] = [];
+
+  const readmeFile = `${ADR_DIR}/README.md`;
+  const oldReadme = existsSync(join(root, readmeFile)) ? readFileSync(join(root, readmeFile), 'utf8') : null;
+  const nextReadme = replaceGenerated(oldReadme, ADR_README_HEAD, renderReadme(entries));
+  plans.push({ file: readmeFile, content: nextReadme, changed: oldReadme !== nextReadme });
+
+  const oldIndex = existsSync(join(root, INDEX_FILE)) ? readFileSync(join(root, INDEX_FILE), 'utf8') : null;
+  const isLegacyIndex = oldIndex !== null && !hasValidGeneratedRegion(oldIndex);
+  if (!(opts.skipLegacyIndex && isLegacyIndex)) {
+    const nextIndex = replaceGenerated(oldIndex, INDEX_HEAD, renderIndex(root, entries));
+    plans.push({ file: INDEX_FILE, content: nextIndex, changed: oldIndex !== nextIndex });
+  }
+
+  const agentsAbs = join(root, AGENTS_FILE);
+  if (opts.ensureAgents || existsSync(agentsAbs)) {
+    const oldAgents = existsSync(agentsAbs) ? readFileSync(agentsAbs, 'utf8') : null;
+    const nextAgents = replaceGenerated(oldAgents, AGENTS_HEAD, renderAgentsBlock(entries, config));
+    plans.push({ file: AGENTS_FILE, content: nextAgents, changed: oldAgents !== nextAgents });
+  }
+
+  return plans;
+}
+
+// 重建 INDEX、docs/adr/README.md 与 AGENTS.md 托管区，返回有改动的文件。
+export function rebuildIndexes(
+  root: string,
+  entries: Entry[],
+  opts: { ensureAgents?: boolean; skipLegacyIndex?: boolean } = {},
+): string[] {
+  const plans = planManagedFiles(root, entries, opts);
+  mkdirSync(join(root, ADR_DIR), { recursive: true });
+  const changed: string[] = [];
+  for (const p of plans) {
+    if (p.changed && writeIfChanged(root, p.file, p.content)) changed.push(p.file);
+  }
+  return changed;
 }
 
 export function readIndex(root: string): string | null {

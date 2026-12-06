@@ -2,21 +2,14 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { asList, asString, parseDoc, serializeFrontmatter, type FmData } from './frontmatter.ts';
 
-export type Kind = 'decision' | 'gotcha';
+export const ADR_DIR = 'docs/adr';
+export const LEGACY_GOTCHA_DIR = 'docs/gotchas';
 
-export const KIND_INFO: Record<Kind, { dir: string; prefix: string; label: string }> = {
-  decision: { dir: 'docs/adr', prefix: 'ADR', label: '决策' },
-  gotcha: { dir: 'docs/gotchas', prefix: 'GOTCHA', label: '踩坑' },
-};
-
-export const KINDS = Object.keys(KIND_INFO) as Kind[];
-
-// 沿用 Matt ADR 的状态词表。
+// 沿用 Matt ADR 的状态词表；docs/adr/ 中仅保留有效条目（accepted / proposed）。
 export const STATUSES = ['proposed', 'accepted', 'deprecated', 'superseded'] as const;
 export const ACTIVE_STATUSES = new Set(['proposed', 'accepted']);
 
 export interface Entry {
-  kind: Kind;
   id: string;
   num: number;
   file: string; // 相对仓库根
@@ -29,41 +22,47 @@ export interface Entry {
   aliases: string[];
   supersedes: string[];
   supersededBy: string;
-  verifiedAt: string;
-  sourcesHash: string;
+  recheckWhen: string;
+  created: string;
 }
 
-const FILE_RE = /^(\d{4})-(.+)\.md$/;
-const FIELD_ORDER = ['status', 'superseded-by', 'supersedes', 'aliases', 'sources', 'sources-hash', 'verified-at', 'created'];
+const FILE_RE = /^(\d{4,})-(.+)\.md$/;
+const FIELD_ORDER = ['status', 'supersedes', 'aliases', 'sources', 'recheck-when', 'created'];
 
-export function formatId(kind: Kind, num: number): string {
-  return `${KIND_INFO[kind].prefix}-${String(num).padStart(4, '0')}`;
+export function formatId(num: number): string {
+  return `ADR-${String(num).padStart(4, '0')}`;
 }
 
-// "adr-7" / "ADR-0007" / "GOTCHA-3" 统一成标准编号；不是编号形态的原样返回（可能是别名）。
+// "adr-7" / "ADR-0007" / "gotcha-3" 统一成标准编号；其余原样返回（如 D12）。
 export function normalizeRef(ref: string): string {
   const m = /^(ADR|GOTCHA)-?(\d+)$/i.exec(ref.trim());
   if (!m) return ref.trim();
-  const kind = m[1].toUpperCase() === 'ADR' ? 'decision' : 'gotcha';
-  return formatId(kind, Number(m[2]));
+  return `${m[1].toUpperCase()}-${String(Number(m[2])).padStart(4, '0')}`;
 }
 
 export function loadEntries(root: string): Entry[] {
   const entries: Entry[] = [];
-  for (const kind of KINDS) {
-    const dir = join(root, KIND_INFO[kind].dir);
-    if (!existsSync(dir)) continue;
-    for (const name of readdirSync(dir).sort()) {
-      const m = FILE_RE.exec(name);
-      if (!m) continue;
-      const file = `${KIND_INFO[kind].dir}/${name}`;
-      entries.push(parseEntry(kind, Number(m[1]), file, readFileSync(join(root, file), 'utf8')));
-    }
+  const dir = join(root, ADR_DIR);
+  if (!existsSync(dir)) return entries;
+  for (const name of readdirSync(dir).sort()) {
+    const m = FILE_RE.exec(name);
+    if (!m) continue;
+    const file = `${ADR_DIR}/${name}`;
+    entries.push(parseEntry(Number(m[1]), file, readFileSync(join(root, file), 'utf8')));
   }
   return entries;
 }
 
-function parseEntry(kind: Kind, num: number, file: string, text: string): Entry {
+export function legacyGotchaFiles(root: string): string[] {
+  const dir = join(root, LEGACY_GOTCHA_DIR);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((name) => FILE_RE.test(name))
+    .sort()
+    .map((name) => `${LEGACY_GOTCHA_DIR}/${name}`);
+}
+
+function parseEntry(num: number, file: string, text: string): Entry {
   const { data, hasFrontmatter, body } = parseDoc(text);
   const title = /^#\s+(.+?)\s*$/m.exec(body)?.[1] ?? '';
   // 没有 frontmatter 的 Matt ADR：从正文的 "Status:" 行读状态，缺省为 accepted。
@@ -75,8 +74,7 @@ function parseEntry(kind: Kind, num: number, file: string, text: string): Entry 
     supersededBy ||= /superseded by\s+(ADR-?\d+)/i.exec(line)?.[1] ?? '';
   }
   return {
-    kind,
-    id: formatId(kind, num),
+    id: formatId(num),
     num,
     file,
     title,
@@ -88,8 +86,8 @@ function parseEntry(kind: Kind, num: number, file: string, text: string): Entry 
     aliases: asList(data.aliases),
     supersedes: asList(data.supersedes).map(normalizeRef),
     supersededBy: supersededBy ? normalizeRef(supersededBy) : '',
-    verifiedAt: asString(data['verified-at']),
-    sourcesHash: asString(data['sources-hash']),
+    recheckWhen: asString(data['recheck-when']),
+    created: asString(data.created),
   };
 }
 
@@ -99,20 +97,31 @@ export function resolveEntry(entries: Entry[], ref: string): Resolution {
   const norm = normalizeRef(ref);
   const byId = entries.find((e) => e.id === norm);
   if (byId) return { entry: byId };
-  const lower = ref.trim().toLowerCase();
-  const byAlias = entries.filter((e) => e.aliases.some((a) => a.toLowerCase() === lower));
+  const normLower = norm.toLowerCase();
+  const byAlias = entries.filter((e) => e.aliases.some((a) => normalizeRef(a).toLowerCase() === normLower));
   if (byAlias.length === 1) return { entry: byAlias[0] };
   if (byAlias.length > 1) return { error: `别名 ${ref} 对应多个条目：${byAlias.map((e) => e.id).join('、')}` };
   if (/^\d+$/.test(ref.trim())) {
     const byNum = entries.filter((e) => e.num === Number(ref));
     if (byNum.length === 1) return { entry: byNum[0] };
-    if (byNum.length > 1) return { error: `编号 ${ref} 有歧义：${byNum.map((e) => e.id).join('、')}` };
   }
   return { error: `找不到条目：${ref}` };
 }
 
-export function nextNumber(entries: Entry[], kind: Kind): number {
-  return Math.max(0, ...entries.filter((e) => e.kind === kind).map((e) => e.num)) + 1;
+// 编号从现有条目以及历史被取代/别名中的最大 ADR 编号递增，避免删旧后复用已用编号。
+export function nextNumber(entries: Entry[]): number {
+  let max = 0;
+  for (const e of entries) {
+    if (e.num > max) max = e.num;
+    for (const ref of [...e.supersedes, ...e.aliases]) {
+      const m = /^ADR-?(\d+)$/i.exec(ref);
+      if (m) {
+        const n = Number(m[1]);
+        if (n > max) max = n;
+      }
+    }
+  }
+  return max + 1;
 }
 
 export function slugify(title: string): string {

@@ -1,19 +1,105 @@
 #!/usr/bin/env node
 
 // src/cli.ts
-import { readFileSync as readFileSync8 } from "node:fs";
+import { readFileSync as readFileSync9 } from "node:fs";
 
 // src/commands.ts
-import { existsSync as existsSync8, mkdirSync as mkdirSync3, readFileSync as readFileSync6, renameSync, writeFileSync as writeFileSync4 } from "node:fs";
-import { basename as basename3, join as join8 } from "node:path";
+import { chmodSync, existsSync as existsSync8, lstatSync as lstatSync3, mkdirSync as mkdirSync3, readFileSync as readFileSync7, realpathSync as realpathSync2, renameSync, unlinkSync, writeFileSync as writeFileSync4 } from "node:fs";
+import { basename as basename4, dirname as dirname2, join as join8, sep as sep2 } from "node:path";
 
 // src/check.ts
-import { existsSync as existsSync5, readdirSync as readdirSync3, readFileSync as readFileSync4 } from "node:fs";
-import { join as join5 } from "node:path";
+import { existsSync as existsSync6, lstatSync as lstatSync2, readdirSync as readdirSync3, readFileSync as readFileSync5 } from "node:fs";
+import { basename as basename2, join as join6 } from "node:path";
+
+// src/config.ts
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+var DEFAULT_CONFIG = {
+  stopHook: "off",
+  autoMigrateMaxFiles: 5,
+  autoMigrateMaxLines: 300,
+  agentsInlineMax: 30,
+  docGovernance: true,
+  docDirs: ["adr", "specs", "guides", "architecture", "knowledge", "archive"],
+  keepOriginalNames: [
+    "README.md",
+    "INDEX.md",
+    "prd.md",
+    "GLOSSARY.md",
+    "GLOSSARY-MAP.md",
+    "CONTEXT.md",
+    "*.openapi.*",
+    "apifox-*"
+  ]
+};
+var CONFIG_FILE = ".docstrata/config.json";
+var ConfigError = class extends Error {
+};
+function isInitialized(root) {
+  return existsSync(join(root, CONFIG_FILE));
+}
+function validateDocDirs(val, file) {
+  if (!Array.isArray(val) || !val.every((v) => typeof v === "string")) {
+    throw new ConfigError(`${file} \u7684 docDirs \u5FC5\u987B\u662F\u5B57\u7B26\u4E32\u6570\u7EC4`);
+  }
+  for (const dir of val) {
+    if (!dir || dir === "." || dir === ".." || /[/\\]/.test(dir) || dir.startsWith(".")) {
+      throw new ConfigError(`${file} \u7684 docDirs \u5305\u542B\u975E\u6CD5\u4E00\u7EA7\u76EE\u5F55\u540D\uFF1A"${dir}"`);
+    }
+  }
+  return val;
+}
+function validateStringList(val, key, file) {
+  if (!Array.isArray(val) || !val.every((v) => typeof v === "string" && v.length > 0)) {
+    throw new ConfigError(`${file} \u7684 ${key} \u5FC5\u987B\u662F\u975E\u7A7A\u5B57\u7B26\u4E32\u6570\u7EC4`);
+  }
+  return val;
+}
+function loadConfig(root) {
+  const file = join(root, CONFIG_FILE);
+  if (!existsSync(file)) return { ...DEFAULT_CONFIG };
+  let raw;
+  try {
+    const parsed = JSON.parse(readFileSync(file, "utf8"));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new ConfigError(`${CONFIG_FILE} \u5FC5\u987B\u662F JSON \u5BF9\u8C61`);
+    }
+    raw = parsed;
+  } catch (e) {
+    if (e instanceof ConfigError) throw e;
+    throw new ConfigError(`${CONFIG_FILE} JSON \u89E3\u6790\u5931\u8D25\uFF1A${e.message}`);
+  }
+  const merged = {
+    ...DEFAULT_CONFIG,
+    ...raw.stopHook === "block" || raw.stopHook === "report" || raw.stopHook === "off" ? { stopHook: raw.stopHook } : {},
+    ...typeof raw.autoMigrateMaxFiles === "number" && Number.isFinite(raw.autoMigrateMaxFiles) ? { autoMigrateMaxFiles: raw.autoMigrateMaxFiles } : {},
+    ...typeof raw.autoMigrateMaxLines === "number" && Number.isFinite(raw.autoMigrateMaxLines) ? { autoMigrateMaxLines: raw.autoMigrateMaxLines } : {},
+    ...typeof raw.agentsInlineMax === "number" && Number.isFinite(raw.agentsInlineMax) ? { agentsInlineMax: raw.agentsInlineMax } : {},
+    ...typeof raw.docGovernance === "boolean" ? { docGovernance: raw.docGovernance } : {},
+    docDirs: "docDirs" in raw ? validateDocDirs(raw.docDirs, CONFIG_FILE) : [...DEFAULT_CONFIG.docDirs],
+    keepOriginalNames: "keepOriginalNames" in raw ? validateStringList(raw.keepOriginalNames, "keepOriginalNames", CONFIG_FILE) : [...DEFAULT_CONFIG.keepOriginalNames]
+  };
+  return merged;
+}
+function writeDefaultConfig(root) {
+  const file = join(root, CONFIG_FILE);
+  if (existsSync(file)) return false;
+  mkdirSync(join(root, ".docstrata"), { recursive: true });
+  writeFileSync(file, JSON.stringify(DEFAULT_CONFIG, null, 2) + "\n");
+  return true;
+}
+function stateDir(root) {
+  const dir = join(root, ".docstrata", "state");
+  if (!existsSync(dir)) {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, ".gitignore"), "*\n");
+  }
+  return dir;
+}
 
 // src/entries.ts
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync as existsSync2, readdirSync, readFileSync as readFileSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { join as join2 } from "node:path";
 
 // src/frontmatter.ts
 var FENCE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
@@ -129,39 +215,38 @@ function asString(v) {
 }
 
 // src/entries.ts
-var KIND_INFO = {
-  decision: { dir: "docs/adr", prefix: "ADR", label: "\u51B3\u7B56" },
-  gotcha: { dir: "docs/gotchas", prefix: "GOTCHA", label: "\u8E29\u5751" }
-};
-var KINDS = Object.keys(KIND_INFO);
+var ADR_DIR = "docs/adr";
+var LEGACY_GOTCHA_DIR = "docs/gotchas";
 var STATUSES = ["proposed", "accepted", "deprecated", "superseded"];
 var ACTIVE_STATUSES = /* @__PURE__ */ new Set(["proposed", "accepted"]);
-var FILE_RE = /^(\d{4})-(.+)\.md$/;
-var FIELD_ORDER = ["status", "superseded-by", "supersedes", "aliases", "sources", "sources-hash", "verified-at", "created"];
-function formatId(kind, num) {
-  return `${KIND_INFO[kind].prefix}-${String(num).padStart(4, "0")}`;
+var FILE_RE = /^(\d{4,})-(.+)\.md$/;
+var FIELD_ORDER = ["status", "supersedes", "aliases", "sources", "recheck-when", "created"];
+function formatId(num) {
+  return `ADR-${String(num).padStart(4, "0")}`;
 }
 function normalizeRef(ref) {
   const m = /^(ADR|GOTCHA)-?(\d+)$/i.exec(ref.trim());
   if (!m) return ref.trim();
-  const kind = m[1].toUpperCase() === "ADR" ? "decision" : "gotcha";
-  return formatId(kind, Number(m[2]));
+  return `${m[1].toUpperCase()}-${String(Number(m[2])).padStart(4, "0")}`;
 }
 function loadEntries(root) {
   const entries = [];
-  for (const kind of KINDS) {
-    const dir = join(root, KIND_INFO[kind].dir);
-    if (!existsSync(dir)) continue;
-    for (const name of readdirSync(dir).sort()) {
-      const m = FILE_RE.exec(name);
-      if (!m) continue;
-      const file = `${KIND_INFO[kind].dir}/${name}`;
-      entries.push(parseEntry(kind, Number(m[1]), file, readFileSync(join(root, file), "utf8")));
-    }
+  const dir = join2(root, ADR_DIR);
+  if (!existsSync2(dir)) return entries;
+  for (const name of readdirSync(dir).sort()) {
+    const m = FILE_RE.exec(name);
+    if (!m) continue;
+    const file = `${ADR_DIR}/${name}`;
+    entries.push(parseEntry(Number(m[1]), file, readFileSync2(join2(root, file), "utf8")));
   }
   return entries;
 }
-function parseEntry(kind, num, file, text) {
+function legacyGotchaFiles(root) {
+  const dir = join2(root, LEGACY_GOTCHA_DIR);
+  if (!existsSync2(dir)) return [];
+  return readdirSync(dir).filter((name) => FILE_RE.test(name)).sort().map((name) => `${LEGACY_GOTCHA_DIR}/${name}`);
+}
+function parseEntry(num, file, text) {
   const { data, hasFrontmatter, body } = parseDoc(text);
   const title = /^#\s+(.+?)\s*$/m.exec(body)?.[1] ?? "";
   let status = asString(data.status).toLowerCase();
@@ -172,8 +257,7 @@ function parseEntry(kind, num, file, text) {
     supersededBy ||= /superseded by\s+(ADR-?\d+)/i.exec(line)?.[1] ?? "";
   }
   return {
-    kind,
-    id: formatId(kind, num),
+    id: formatId(num),
     num,
     file,
     title,
@@ -185,27 +269,37 @@ function parseEntry(kind, num, file, text) {
     aliases: asList(data.aliases),
     supersedes: asList(data.supersedes).map(normalizeRef),
     supersededBy: supersededBy ? normalizeRef(supersededBy) : "",
-    verifiedAt: asString(data["verified-at"]),
-    sourcesHash: asString(data["sources-hash"])
+    recheckWhen: asString(data["recheck-when"]),
+    created: asString(data.created)
   };
 }
 function resolveEntry(entries, ref) {
   const norm = normalizeRef(ref);
   const byId = entries.find((e) => e.id === norm);
   if (byId) return { entry: byId };
-  const lower = ref.trim().toLowerCase();
-  const byAlias = entries.filter((e) => e.aliases.some((a) => a.toLowerCase() === lower));
+  const normLower = norm.toLowerCase();
+  const byAlias = entries.filter((e) => e.aliases.some((a) => normalizeRef(a).toLowerCase() === normLower));
   if (byAlias.length === 1) return { entry: byAlias[0] };
   if (byAlias.length > 1) return { error: `\u522B\u540D ${ref} \u5BF9\u5E94\u591A\u4E2A\u6761\u76EE\uFF1A${byAlias.map((e) => e.id).join("\u3001")}` };
   if (/^\d+$/.test(ref.trim())) {
     const byNum = entries.filter((e) => e.num === Number(ref));
     if (byNum.length === 1) return { entry: byNum[0] };
-    if (byNum.length > 1) return { error: `\u7F16\u53F7 ${ref} \u6709\u6B67\u4E49\uFF1A${byNum.map((e) => e.id).join("\u3001")}` };
   }
   return { error: `\u627E\u4E0D\u5230\u6761\u76EE\uFF1A${ref}` };
 }
-function nextNumber(entries, kind) {
-  return Math.max(0, ...entries.filter((e) => e.kind === kind).map((e) => e.num)) + 1;
+function nextNumber(entries) {
+  let max = 0;
+  for (const e of entries) {
+    if (e.num > max) max = e.num;
+    for (const ref of [...e.supersedes, ...e.aliases]) {
+      const m = /^ADR-?(\d+)$/i.exec(ref);
+      if (m) {
+        const n = Number(m[1]);
+        if (n > max) max = n;
+      }
+    }
+  }
+  return max + 1;
 }
 function slugify(title) {
   const slug = title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
@@ -224,18 +318,11 @@ function renderNewEntry(data, title, body) {
 ${body.trim()}
 `;
 }
-function updateFrontmatter(root, entry, patch) {
-  const data = orderData({ ...entry.data, ...patch });
-  const body = entry.hasFrontmatter ? entry.body : `
-${entry.body}`;
-  writeFileSync(join(root, entry.file), serializeFrontmatter(data) + body);
-}
 
 // src/git.ts
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync as existsSync2 } from "node:fs";
-import { join as join2 } from "node:path";
+import { existsSync as existsSync3 } from "node:fs";
+import { join as join3, resolve } from "node:path";
 function git(root, args, input) {
   return execFileSync("git", args, {
     cwd: root,
@@ -245,9 +332,12 @@ function git(root, args, input) {
     maxBuffer: 64 * 1024 * 1024
   });
 }
+function stripEol(s) {
+  return s.replace(/\r?\n$/, "");
+}
 function repoRoot(cwd) {
   try {
-    return git(cwd, ["rev-parse", "--show-toplevel"]).trim();
+    return stripEol(git(cwd, ["rev-parse", "--show-toplevel"]));
   } catch {
     return null;
   }
@@ -255,17 +345,42 @@ function repoRoot(cwd) {
 function isGitRepo(root) {
   return repoRoot(root) !== null;
 }
-function headCommit(root) {
+function gitCommonDir(root) {
   try {
-    return git(root, ["rev-parse", "--short", "HEAD"]).trim();
+    const p = stripEol(git(root, ["rev-parse", "--git-common-dir"]));
+    return p ? resolve(root, p) : null;
+  } catch {
+    return null;
+  }
+}
+function gitPath(root, subPath) {
+  try {
+    const p = stripEol(git(root, ["rev-parse", "--git-path", subPath]));
+    return p ? resolve(root, p) : null;
+  } catch {
+    return null;
+  }
+}
+function gitHooksPathConfig(root) {
+  try {
+    const p = stripEol(git(root, ["config", "--get", "core.hooksPath"]));
+    return p || null;
   } catch {
     return null;
   }
 }
 function isTracked(root, file) {
   try {
-    git(root, ["ls-files", "--error-unmatch", "--", file]);
+    git(root, ["ls-files", "--error-unmatch", "--", `:(literal)${file}`]);
     return true;
+  } catch {
+    return false;
+  }
+}
+function isFileDirty(root, file) {
+  try {
+    const out = git(root, ["status", "--porcelain", "--", `:(literal)${file}`]);
+    return out.trim().length > 0;
   } catch {
     return false;
   }
@@ -273,33 +388,42 @@ function isTracked(root, file) {
 function gitMove(root, from, to) {
   git(root, ["mv", "--", from, to]);
 }
+function gitRemove(root, file) {
+  git(root, ["rm", "--", `:(literal)${file}`]);
+}
 function matchFiles(root, globs) {
   if (globs.length === 0) return [];
   const out = git(root, ["ls-files", "-z", "-co", "--exclude-standard", "--", ...globs.map((g) => `:(glob)${g}`)]);
-  const files = new Set(out.split("\0").filter((f) => f && existsSync2(join2(root, f))));
+  const files = new Set(out.split("\0").filter((f) => f && existsSync3(join3(root, f))));
   return [...files].sort();
-}
-function sourcesHash(root, globs) {
-  const files = matchFiles(root, globs);
-  if (files.length === 0) return "empty";
-  const blobs = git(root, ["hash-object", "--stdin-paths"], files.join("\n") + "\n").trim().split("\n");
-  const h = createHash("sha256");
-  files.forEach((f, i) => h.update(`${f} ${blobs[i]}
-`));
-  return h.digest("hex").slice(0, 12);
 }
 
 // src/index-gen.ts
-import { existsSync as existsSync3, mkdirSync, readdirSync as readdirSync2, readFileSync as readFileSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import { join as join3 } from "node:path";
-var BEGIN = "<!-- docstrata:begin \u4EE5\u4E0B\u7531 docstrata index \u751F\u6210\uFF0C\u624B\u6539\u4F1A\u88AB\u8986\u76D6 -->";
+import { existsSync as existsSync4, lstatSync, mkdirSync as mkdirSync2, readdirSync as readdirSync2, readFileSync as readFileSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { join as join4 } from "node:path";
+var BEGIN = "<!-- docstrata:begin \u4EE5\u4E0B\u7531 docstrata \u751F\u6210\uFF0C\u624B\u6539\u4F1A\u88AB\u8986\u76D6 -->";
 var END = "<!-- docstrata:end -->";
+var BEGIN_LINE_RE = /^[ \t]*<!-- docstrata:begin[^\n]*-->[ \t]*$/m;
+var END_LINE_RE = /^[ \t]*<!-- docstrata:end -->[ \t]*$/m;
 var INDEX_FILE = "docs/INDEX.md";
-var README_HEAD = {
-  decision: "# \u51B3\u7B56\uFF08ADR\uFF09\n\n\u7528\u6237\u62CD\u677F\u7684\u53D6\u820D\u4E0E\u88AB\u5426\u65B9\u6848\u3002\u683C\u5F0F\u517C\u5BB9 Matt Pocock \u7684 ADR\u3002\n",
-  gotcha: "# \u8E29\u5751\n\n\u5B9E\u73B0\u4E2D\u8E29\u8FC7\u7684\u5751\uFF1A\u73B0\u8C61\u3001\u539F\u56E0\u3001\u6B63\u786E\u505A\u6CD5\u3002\n"
-};
-var INDEX_HEAD = "# INDEX\n\n\u672C\u9879\u76EE\u7684 context \u5165\u53E3\u3002\u51B3\u7B56\u4E0E\u8E29\u5751\u4E00\u6761\u4E00\u4E2A\u6587\u4EF6\uFF1B\u6539\u52A8\u67D0\u6761\u76EE sources \u8986\u76D6\u7684\u4EE3\u7801\u524D\uFF0C\u5148\u6253\u5F00\u8BE5\u6761\u76EE\u3002\n";
+var AGENTS_FILE = "AGENTS.md";
+var ADR_README_HEAD = "# \u9879\u76EE\u51B3\u7B56\u4E0E\u7ECF\u9A8C\u8BB0\u5F55\uFF08`docs/adr/`\uFF09\n\n\u8BB0\u5F55\u4EE3\u7801\u91CC\u770B\u4E0D\u51FA\u6765\u7684\u5173\u952E\u51B3\u7B56\u3001\u88AB\u5426\u65B9\u6848\u3001\u5B9E\u9A8C\u6570\u636E\u548C\u5916\u90E8\u9650\u5236\u3002\n";
+var INDEX_HEAD = "# INDEX\n\n\u672C\u9879\u76EE\u7684\u4E0A\u4E0B\u6587\u7D22\u5F15\u3002\u51B3\u7B56\u3001\u5B9E\u9A8C\u6570\u636E\u548C\u8E29\u5751\u7EDF\u4E00\u653E\u5728 `docs/adr/`\uFF0C\u4E00\u6761\u4E00\u4E2A\u6587\u4EF6\uFF1B\u6539\u52A8\u67D0\u6761 `sources` \u8986\u76D6\u7684\u4EE3\u7801\u524D\uFF0C\u5148\u6253\u5F00\u5BF9\u5E94\u6761\u76EE\u6838\u5BF9\u5F53\u65F6\u7684\u6761\u4EF6\u3002\n";
+var AGENTS_HEAD = "# \u9879\u76EE\u534F\u4F5C\u8BF4\u660E\n";
+function findGeneratedRegion(text) {
+  const b = BEGIN_LINE_RE.exec(text);
+  const e = END_LINE_RE.exec(text);
+  if (!b && !e) return { kind: "none" };
+  if (b && !e) return { kind: "malformed", reason: "\u627E\u5230 docstrata:begin \u6807\u8BB0\uFF0C\u4F46\u7F3A\u5C11\u914D\u5BF9\u7684 <!-- docstrata:end --> \u7ED3\u675F\u884C" };
+  if (!b && e) return { kind: "malformed", reason: "\u627E\u5230 <!-- docstrata:end --> \u7ED3\u675F\u884C\uFF0C\u4F46\u7F3A\u5C11\u914D\u5BF9\u7684 docstrata:begin \u5F00\u59CB\u884C" };
+  const start = b.index;
+  const endStart = e.index;
+  if (endStart < start) return { kind: "malformed", reason: "<!-- docstrata:end --> \u51FA\u73B0\u5728 docstrata:begin \u4E4B\u524D" };
+  return { kind: "valid", start, end: endStart + e[0].length };
+}
+function hasValidGeneratedRegion(text) {
+  return findGeneratedRegion(text).kind === "valid";
+}
 function replaceGenerated(existing, head, generated) {
   const region = `${BEGIN}
 
@@ -309,50 +433,85 @@ ${END}
 `;
   if (existing === null) return `${head}
 ${region}`;
-  const start = existing.indexOf("<!-- docstrata:begin");
-  const end = existing.indexOf(END);
-  if (start === -1 || end === -1 || end < start) return `${existing.trimEnd()}
+  const state = findGeneratedRegion(existing);
+  if (state.kind === "malformed") throw new Error(`\u6258\u7BA1\u533A\u6807\u8BB0\u6B8B\u7F3A\uFF1A${state.reason}`);
+  if (state.kind === "none") return `${existing.trimEnd()}
 
 ${region}`;
-  return existing.slice(0, start) + region + existing.slice(end + END.length).replace(/^\n+/, "");
+  return existing.slice(0, state.start) + region + existing.slice(state.end).replace(/^\n+/, "");
+}
+function encodeLinkTarget(relPath) {
+  return relPath.replace(/[% #()<>]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`);
+}
+function sanitizeInline(s) {
+  return s.replace(/[\r\n]+/g, " ").replace(/<!--|-->/g, "").trim();
 }
 function writeIfChanged(root, file, content) {
-  const abs = join3(root, file);
-  const old = existsSync3(abs) ? readFileSync2(abs, "utf8") : null;
+  const abs = join4(root, file);
+  if (existsSync4(abs) || lstatSafe(abs)) {
+    const st = lstatSafe(abs);
+    if (st?.isSymbolicLink()) throw new Error(`\u62D2\u7EDD\u8986\u76D6\u7B26\u53F7\u94FE\u63A5\u6587\u4EF6\uFF1A${file}`);
+  }
+  const old = existsSync4(abs) ? readFileSync3(abs, "utf8") : null;
   if (old === content) return false;
-  writeFileSync2(abs, content);
+  writeFileSync3(abs, content);
   return true;
+}
+function lstatSafe(abs) {
+  try {
+    return lstatSync(abs);
+  } catch {
+    return null;
+  }
 }
 function sourceHint(e) {
   if (e.sources.length === 0) return "";
   const more = e.sources.length > 1 ? ` +${e.sources.length - 1}` : "";
-  return ` \xB7 \`${e.sources[0]}\`${more}`;
+  return ` \xB7 \`${sanitizeInline(e.sources[0])}\`${more}`;
+}
+function recheckHint(e) {
+  return e.recheckWhen ? ` \xB7 \u91CD\u67E5\uFF1A${sanitizeInline(e.recheckWhen)}` : "";
 }
 function readmeLine(e) {
   const name = e.file.split("/").pop();
-  const parts = [`[${e.id}](${name}) ${e.title || "\uFF08\u7F3A\u6807\u9898\uFF09"}`, e.status];
-  if (e.supersededBy) parts.push(`\u2192 ${e.supersededBy}`);
+  const parts = [`[${e.id}](${encodeLinkTarget(name)}) ${sanitizeInline(e.title) || "\uFF08\u7F3A\u6807\u9898\uFF09"}`, e.status];
   if (e.aliases.length) parts.push(`\u522B\u540D ${e.aliases.join("\u3001")}`);
-  return `- ${parts.join(" \xB7 ")}${sourceHint(e)}`;
+  return `- ${parts.join(" \xB7 ")}${sourceHint(e)}${recheckHint(e)}`;
 }
-function renderReadme(kind, entries) {
-  const list2 = entries.filter((e) => e.kind === kind);
-  const active = list2.filter((e) => ACTIVE_STATUSES.has(e.status)).length;
-  if (list2.length === 0) return "\u6682\u65E0\u6761\u76EE\u3002";
-  return [`\u6709\u6548 ${active} \u6761\uFF0C\u5171 ${list2.length} \u6761\u3002`, "", ...list2.map(readmeLine)].join("\n");
+function renderReadme(entries) {
+  const active = entries.filter((e) => ACTIVE_STATUSES.has(e.status)).length;
+  if (entries.length === 0) return "\u6682\u65E0\u6761\u76EE\u3002";
+  return [`\u6709\u6548 ${active} \u6761\uFF0C\u5171 ${entries.length} \u6761\u3002`, "", ...entries.map(readmeLine)].join("\n");
 }
-function otherDocs(root) {
-  const docs = [];
-  const docsDir = join3(root, "docs");
-  if (existsSync3(docsDir)) {
+function otherDocs(root, config) {
+  const docs2 = [];
+  const docsDir = join4(root, "docs");
+  const docsStat = lstatSafe(docsDir);
+  if (docsStat?.isDirectory() && !docsStat.isSymbolicLink()) {
     for (const name of readdirSync2(docsDir).sort()) {
-      if (name.endsWith(".md") && name !== "INDEX.md") docs.push(`- [${name}](${name})`);
+      const st = lstatSafe(join4(docsDir, name));
+      if (st?.isFile() && !st.isSymbolicLink() && name.endsWith(".md") && name !== "INDEX.md") {
+        docs2.push(`- [${name}](${encodeLinkTarget(name)})`);
+      }
+    }
+    for (const sub of config.docDirs) {
+      if (sub === "adr" || sub === "archive") continue;
+      const subDir = join4(docsDir, sub);
+      const subStat = lstatSafe(subDir);
+      if (!subStat?.isDirectory() || subStat.isSymbolicLink()) continue;
+      for (const name of readdirSync2(subDir).sort()) {
+        const st = lstatSafe(join4(subDir, name));
+        if (st?.isFile() && !st.isSymbolicLink() && name.endsWith(".md") && !name.startsWith(".")) {
+          docs2.push(`- [${sub}/${name}](${encodeLinkTarget(`${sub}/${name}`)})`);
+        }
+      }
     }
   }
   for (const name of ["GLOSSARY.md", "GLOSSARY-MAP.md", "CONTEXT.md"]) {
-    if (existsSync3(join3(root, name))) docs.push(`- [${name}](../${name})`);
+    const st = lstatSafe(join4(root, name));
+    if (st?.isFile() && !st.isSymbolicLink()) docs2.push(`- [${name}](../${encodeLinkTarget(name)})`);
   }
-  return docs;
+  return docs2;
 }
 function locationLines(active) {
   const byPath = /* @__PURE__ */ new Map();
@@ -371,55 +530,78 @@ function locationLines(active) {
   return out;
 }
 function renderIndex(root, entries) {
+  const config = loadConfig(root);
   const out = [];
-  const activeAll = entries.filter((e) => ACTIVE_STATUSES.has(e.status));
-  for (const kind of KINDS) {
-    const { dir, label } = KIND_INFO[kind];
-    const rel = dir.replace(/^docs\//, "");
-    const all = entries.filter((e) => e.kind === kind);
-    const active = all.filter((e) => ACTIVE_STATUSES.has(e.status));
-    out.push(`## ${label} \xB7 ${rel}/\uFF08\u6709\u6548 ${active.length}\uFF0C\u5171 ${all.length}\uFF09`, "");
-    if (active.length === 0) out.push("\u6682\u65E0\u6709\u6548\u6761\u76EE\u3002");
-    const located2 = kind === "gotcha" ? active.filter((e) => e.sources.length) : [];
-    for (const e of active.filter((x) => !located2.includes(x))) {
-      out.push(`- [${e.id}](${rel}/${e.file.split("/").pop()}) ${e.title}`);
-    }
-    if (located2.length) out.push(`- \u53E6\u6709 ${located2.length} \u6761\u6709 sources\uFF0C\u5217\u5728"\u6309\u4EE3\u7801\u4F4D\u7F6E"\uFF1B\u6309\u73B0\u8C61\u67E5\u627E\u65F6\u641C ${rel}/ \u4E0B\u7684\u6807\u9898`);
-    if (all.length > active.length) {
-      out.push(`- \u5DF2\u53D6\u4EE3\u6216\u5E9F\u5F03\u7684 ${all.length - active.length} \u6761\u89C1 [${rel}/README.md](${rel}/README.md)`);
-    }
-    out.push("");
+  const active = entries.filter((e) => ACTIVE_STATUSES.has(e.status));
+  out.push(`## \u6709\u6548 ADR \xB7 adr/\uFF08${active.length} \u6761\uFF09`, "");
+  if (active.length === 0) out.push("\u6682\u65E0\u6709\u6548\u6761\u76EE\u3002");
+  for (const e of active) {
+    const rel = `adr/${e.file.split("/").pop()}`;
+    out.push(`- [${e.id}](${encodeLinkTarget(rel)}) ${sanitizeInline(e.title)}${recheckHint(e)}`);
   }
-  const located = locationLines(activeAll);
+  out.push("");
+  const located = locationLines(active);
   if (located.length) out.push("## \u6309\u4EE3\u7801\u4F4D\u7F6E \xB7 \u6539\u52A8\u8FD9\u4E9B\u6587\u4EF6\u524D\uFF0C\u5148\u6253\u5F00\u5BF9\u5E94\u6761\u76EE", "", ...located, "");
-  const docs = otherDocs(root);
-  if (docs.length) out.push("## \u5176\u4ED6\u6587\u6863", "", ...docs);
+  const docs2 = otherDocs(root, config);
+  if (docs2.length) out.push("## \u5176\u4ED6\u6587\u6863", "", ...docs2);
   return out.join("\n");
 }
-function rebuildIndexes(root, entries) {
-  const changed = [];
-  for (const kind of KINDS) {
-    const file = `${KIND_INFO[kind].dir}/README.md`;
-    mkdirSync(join3(root, KIND_INFO[kind].dir), { recursive: true });
-    const abs2 = join3(root, file);
-    const old2 = existsSync3(abs2) ? readFileSync2(abs2, "utf8") : null;
-    if (writeIfChanged(root, file, replaceGenerated(old2, README_HEAD[kind], renderReadme(kind, entries)))) changed.push(file);
-  }
-  const abs = join3(root, INDEX_FILE);
-  const old = existsSync3(abs) ? readFileSync2(abs, "utf8") : null;
-  if (writeIfChanged(root, INDEX_FILE, replaceGenerated(old, INDEX_HEAD, renderIndex(root, entries)))) changed.push(INDEX_FILE);
-  return changed;
-}
-function compactIndex(index2) {
-  return [
-    "\u6761\u76EE\u6587\u4EF6\uFF1Adocs/adr/<\u7F16\u53F7>-*.md\u3001docs/gotchas/<\u7F16\u53F7>-*.md\u3002",
+function renderAgentsBlock(entries, config) {
+  const active = entries.filter((e) => ACTIVE_STATUSES.has(e.status));
+  const out = [
+    "## \u9879\u76EE\u4E0A\u4E0B\u6587\uFF08docstrata\uFF09",
     "",
-    index2.replace(/<!-- docstrata:(begin|end)[^>]*-->\n?/g, "").replace(/\[((?:ADR|GOTCHA)-\d{4})\]\([^)]*\)/g, "$1").trim()
-  ].join("\n");
+    "- \u786E\u5B9A\u4E86\u65B9\u6848\u53D6\u820D\u3001\u6D4B\u51FA\u5173\u952E\u6570\u636E\uFF0C\u6216\u9047\u5230\u4EE3\u7801\u91CC\u770B\u4E0D\u51FA\u6765\u7684\u5916\u90E8\u9650\u5236\u548C\u5751\u65F6\uFF0C\u5F53\u573A\u8FD0\u884C `docstrata record` \u5199\u8FDB `docs/adr/`\uFF08\u5199\u6CD5\u89C1 `docstrata` skill\uFF09\uFF0C\u5E76\u5728\u6536\u5C3E\u65F6\u7528\u4E00\u53E5\u8BDD\u544A\u8BC9\u7528\u6237\u8BB0\u4E86\u4EC0\u4E48\u3002",
+    "- \u89E6\u53CA\u4E0B\u65B9\u5217\u51FA\u7684\u7ED3\u8BBA\u6216\u6539\u52A8\u5BF9\u5E94\u4EE3\u7801\u8DEF\u5F84\u524D\uFF0C\u5148\u6253\u5F00\u90A3\u6761 ADR \u6838\u5BF9\u5F53\u65F6\u7684\u6D4B\u8BD5\u6761\u4EF6\u3002\u6761\u4EF6\u6CA1\u53D8\u5C31\u6309\u65E2\u6709\u7ED3\u8BBA\u529D\u963B\u91CD\u63D0\uFF1B\u6761\u4EF6\u53D8\u4E86\u5C31\u8BF4\u660E\u539F\u7ED3\u8BBA\u6D4B\u4E8E\u65E7\u6761\u4EF6\uFF0C\u5EFA\u8BAE\u5148\u505A\u5C0F\u6837\u672C\u91CD\u6D4B\uFF1B\u7ED3\u8BBA\u88AB\u63A8\u7FFB\u65F6\u7528 `--supersedes` \u66F4\u65B0\u3002",
+    `- \`docs/\` \u4E0B\u7684\u6587\u6863\u6309\u7528\u9014\u653E\u8FDB\u56FA\u5B9A\u5B50\u76EE\u5F55\uFF08${config.docDirs.map((d) => `\`${d}/\``).join("\u3001")}\uFF09\uFF0C\u7531\u4EBA\u9605\u8BFB\u7684\u6587\u6863\u4F7F\u7528\u4E2D\u6587\u6587\u4EF6\u540D\uFF0C\u7A0B\u5E8F\u6216\u8DE8\u56E2\u961F\u6309\u539F\u540D\u5F15\u7528\u7684\u6587\u4EF6\u9664\u5916\uFF1B\u63D0\u4EA4\u524D\u5148\u901A\u8FC7 \`docstrata check\`\u3002`,
+    ""
+  ];
+  if (active.length === 0) {
+    out.push("\u5F53\u524D\u6682\u65E0 ADR\u3002");
+    return out.join("\n");
+  }
+  if (active.length <= config.agentsInlineMax) {
+    out.push(`### \u73B0\u884C ADR\uFF08${active.length} \u6761 \xB7 \u5B8C\u6574\u7D22\u5F15\u89C1 [docs/INDEX.md](docs/INDEX.md)\uFF09`, "");
+    for (const e of active) {
+      out.push(`- [${e.id}](${encodeLinkTarget(e.file)}) ${sanitizeInline(e.title)}${sourceHint(e)}${recheckHint(e)}`);
+    }
+  } else {
+    out.push(`### \u6309\u4EE3\u7801\u4F4D\u7F6E\u7D22\u5F15\uFF08\u5171 ${active.length} \u6761\u73B0\u884C ADR \xB7 \u5B8C\u6574\u6E05\u5355\u89C1 [docs/INDEX.md](docs/INDEX.md)\uFF09`, "");
+    const located = locationLines(active);
+    if (located.length) out.push(...located);
+    else out.push("\u89C1 [docs/INDEX.md](docs/INDEX.md)\u3002");
+  }
+  return out.join("\n");
 }
-function readIndex(root) {
-  const abs = join3(root, INDEX_FILE);
-  return existsSync3(abs) ? readFileSync2(abs, "utf8") : null;
+function planManagedFiles(root, entries, opts = {}) {
+  const config = loadConfig(root);
+  const plans = [];
+  const readmeFile = `${ADR_DIR}/README.md`;
+  const oldReadme = existsSync4(join4(root, readmeFile)) ? readFileSync3(join4(root, readmeFile), "utf8") : null;
+  const nextReadme = replaceGenerated(oldReadme, ADR_README_HEAD, renderReadme(entries));
+  plans.push({ file: readmeFile, content: nextReadme, changed: oldReadme !== nextReadme });
+  const oldIndex = existsSync4(join4(root, INDEX_FILE)) ? readFileSync3(join4(root, INDEX_FILE), "utf8") : null;
+  const isLegacyIndex = oldIndex !== null && !hasValidGeneratedRegion(oldIndex);
+  if (!(opts.skipLegacyIndex && isLegacyIndex)) {
+    const nextIndex = replaceGenerated(oldIndex, INDEX_HEAD, renderIndex(root, entries));
+    plans.push({ file: INDEX_FILE, content: nextIndex, changed: oldIndex !== nextIndex });
+  }
+  const agentsAbs = join4(root, AGENTS_FILE);
+  if (opts.ensureAgents || existsSync4(agentsAbs)) {
+    const oldAgents = existsSync4(agentsAbs) ? readFileSync3(agentsAbs, "utf8") : null;
+    const nextAgents = replaceGenerated(oldAgents, AGENTS_HEAD, renderAgentsBlock(entries, config));
+    plans.push({ file: AGENTS_FILE, content: nextAgents, changed: oldAgents !== nextAgents });
+  }
+  return plans;
+}
+function rebuildIndexes(root, entries, opts = {}) {
+  const plans = planManagedFiles(root, entries, opts);
+  mkdirSync2(join4(root, ADR_DIR), { recursive: true });
+  const changed = [];
+  for (const p of plans) {
+    if (p.changed && writeIfChanged(root, p.file, p.content)) changed.push(p.file);
+  }
+  return changed;
 }
 
 // src/lint.ts
@@ -491,8 +673,8 @@ function lintProse(file, text, opts = {}) {
 
 // src/refs.ts
 import { execFileSync as execFileSync2 } from "node:child_process";
-import { existsSync as existsSync4, readFileSync as readFileSync3 } from "node:fs";
-import { basename, dirname, join as join4, posix } from "node:path";
+import { existsSync as existsSync5, readFileSync as readFileSync4 } from "node:fs";
+import { basename, dirname, join as join5, posix } from "node:path";
 var ARCHIVE_DIR = "docs/archive/";
 var PATH_CHAR = String.raw`[^\s"'()<>\[\]{}\x60,;|*，。、；：（）「」]`;
 function resolveFrom(fromFile, p) {
@@ -530,13 +712,13 @@ function brokenLinks(root) {
   for (const file of matchFiles(root, ["**/*.md"])) {
     if (file.startsWith(ARCHIVE_DIR)) continue;
     let fence = false;
-    readFileSync3(join4(root, file), "utf8").split("\n").forEach((line, i) => {
+    readFileSync4(join5(root, file), "utf8").split("\n").forEach((line, i) => {
       if (/^\s*(```|~~~)/.test(line)) fence = !fence;
       if (fence || /^\s*(```|~~~)/.test(line)) return;
       for (const t of linkTargets(line)) {
         const p = localTarget(t);
         const path = p && resolveFrom(file, p);
-        if (path && !existsSync4(join4(root, path))) missing.push({ file, line: i + 1, text: t, path });
+        if (path && !existsSync5(join5(root, path))) missing.push({ file, line: i + 1, text: t, path });
       }
     });
   }
@@ -545,7 +727,7 @@ function brokenLinks(root) {
 }
 function inGeneratedRegion(root, file, line) {
   if (!file.endsWith(".md")) return false;
-  const lines = readFileSync3(join4(root, file), "utf8").split("\n");
+  const lines = readFileSync4(join5(root, file), "utf8").split("\n");
   let inside = false;
   for (let i = 0; i < line; i++) {
     if (lines[i].startsWith("<!-- docstrata:begin")) inside = true;
@@ -594,28 +776,99 @@ function referencesTo(root, target, exclude = []) {
   return out;
 }
 
-// src/stale.ts
-function freshness(root, entry, inGit) {
-  if (!ACTIVE_STATUSES.has(entry.status)) return "inactive";
-  if (entry.sources.length === 0) return "no-sources";
-  if (!inGit) return "no-git";
-  if (!entry.sourcesHash) return "unverified";
-  return sourcesHash(root, entry.sources) === entry.sourcesHash ? "fresh" : "stale";
-}
-function freshnessMap(root, entries, inGit) {
-  return new Map(entries.map((e) => [e.id, freshness(root, e, inGit)]));
-}
-function idsWith(map, state) {
-  return [...map].filter(([, f]) => f === state).map(([id]) => id);
-}
-
 // src/check.ts
-var MAX_LINES = { decision: 40, gotcha: 30 };
-var INDEX_MAX_CHARS = 8e3;
-function runCheck(root, entries, inGit) {
+var MAX_LINES = 40;
+var EMPIRICAL_CLAIM_RE = /实测|压测|基准测试|基准对比|命中率|准确率|召回率/;
+var CONDITION_ANCHOR_RE = /(?<![0-9])20\d{2}\s*[-年/.]|(?<![A-Za-z0-9_])\d+(?:\.\d+)?\s*(?:家|条|个|次|篇|份|样本|并发|QPS|ms\b)|(?<![A-Za-z0-9_./-])\d+\s*\/\s*\d+(?![A-Za-z0-9_./-])/i;
+function stripFences(text) {
+  let fence = false;
+  const kept = [];
+  for (const line of text.split("\n")) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      fence = !fence;
+      continue;
+    }
+    if (!fence) kept.push(line);
+  }
+  return kept.join("\n");
+}
+function matchesPattern(name, patterns) {
+  return patterns.some((pat) => {
+    const escaped = pat.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
+    return new RegExp(`^${escaped}$`, "i").test(name);
+  });
+}
+function lstatSafe2(abs) {
+  try {
+    return lstatSync2(abs);
+  } catch {
+    return null;
+  }
+}
+function walkDocs(absDir, relDir, out) {
+  const dirStat = lstatSafe2(absDir);
+  if (!dirStat?.isDirectory() || dirStat.isSymbolicLink()) return;
+  for (const name of readdirSync3(absDir).sort()) {
+    if (name.startsWith(".")) continue;
+    const rel = relDir ? `${relDir}/${name}` : name;
+    if (rel === "adr" || rel === "archive" || rel === "gotchas" || rel === "knowledge/raw") continue;
+    const abs = join6(absDir, name);
+    const st = lstatSafe2(abs);
+    if (!st || st.isSymbolicLink()) continue;
+    if (st.isDirectory()) walkDocs(abs, rel, out);
+    else if (st.isFile() && name.endsWith(".md")) out.push(rel);
+  }
+}
+function scanDocsGovernance(root, config = loadConfig(root)) {
+  const docsRoot = join6(root, "docs");
+  const relFiles = [];
+  walkDocs(docsRoot, "", relFiles);
+  return relFiles.map((rel) => {
+    const file = `docs/${rel}`;
+    const text = readFileSync5(join6(root, file), "utf8");
+    const lines = text.split("\n").length;
+    const title = /^#\s+(.+?)\s*$/m.exec(text)?.[1] ?? "";
+    const parts = rel.split("/");
+    const base = basename2(rel);
+    const stem = base.replace(/\.md$/i, "");
+    if (file === INDEX_FILE) return { file, status: "ok", lines, title };
+    if (parts.length === 1) {
+      if (matchesPattern(base, config.keepOriginalNames)) return { file, status: "ok", lines, title };
+      return {
+        file,
+        status: "wrong-dir",
+        lines,
+        title,
+        reason: `\u4E0D\u5E94\u6563\u653E\u5728 docs/ \u6839\u76EE\u5F55\uFF0C\u8BF7\u5F52\u5165\u89C4\u8303\u5B50\u76EE\u5F55\uFF08${config.docDirs.map((d) => `${d}/`).join("\u3001")}\uFF09\u6216\u6309\u65E7\u6587\u6863\u8FC1\u79FB`
+      };
+    }
+    const subdir = parts[0];
+    if (!config.docDirs.includes(subdir)) {
+      return {
+        file,
+        status: "wrong-dir",
+        lines,
+        title,
+        reason: `\u5B50\u76EE\u5F55 docs/${subdir}/ \u4E0D\u5728\u89C4\u8303\u76EE\u5F55\u5185\uFF08\u5141\u8BB8\uFF1A${config.docDirs.join("\u3001")}\uFF09`
+      };
+    }
+    if (!matchesPattern(base, config.keepOriginalNames) && !/[\u4e00-\u9fff]/.test(stem)) {
+      return {
+        file,
+        status: "non-chinese-name",
+        lines,
+        title,
+        reason: "\u7ED9\u4EBA\u8BFB\u7684\u6587\u6863\u6587\u4EF6\u540D\u8981\u5305\u542B\u4E2D\u6587\uFF08\u7A0B\u5E8F\u6216\u8DE8\u56E2\u961F\u6309\u539F\u540D\u5F15\u7528\u7684\u6587\u4EF6\u53EF\u52A0\u5165 .docstrata/config.json \u7684 keepOriginalNames\uFF09"
+      };
+    }
+    return { file, status: "ok", lines, title };
+  });
+}
+function runCheck(root, entries, inGit, opts = {}) {
+  const config = loadConfig(root);
   const errors = [];
   const warnings = [];
-  const err = (file, rule, message) => errors.push({ level: "error", file, rule, message });
+  const err = (file, rule, message, line) => errors.push({ level: "error", file, rule, message, line });
   const warn = (file, rule, message, line) => warnings.push({ level: "warning", file, rule, message, line });
   const byId = /* @__PURE__ */ new Map();
   for (const e of entries) {
@@ -625,41 +878,52 @@ function runCheck(root, entries, inGit) {
   }
   const aliasOwner = /* @__PURE__ */ new Map();
   for (const e of entries) {
-    if (!e.title) err(e.file, "title", '\u7F3A\u5C11 "# \u6807\u9898" \u884C');
+    if (!e.title) err(e.file, "title", "\u7F3A\u5C11\u201C# \u6807\u9898\u201D\u884C");
+    const bodyWithoutTitle = e.body.replace(/^#\s+.*$/m, "").trim();
+    if (!bodyWithoutTitle) err(e.file, "empty-body", "\u6B63\u6587\u4E3A\u7A7A\uFF1A\u5199\u6E05\u7ED3\u8BBA\u4E0E\u7406\u7531");
     if (!STATUSES.includes(e.status)) {
       err(e.file, "status", `status "${e.status}" \u4E0D\u5728\u8BCD\u8868\u5185\uFF08${STATUSES.join(" / ")}\uFF09`);
+    } else if (!ACTIVE_STATUSES.has(e.status)) {
+      err(e.file, "inactive-entry", `\u5DF2\u5931\u6548\u6761\u76EE\uFF08${e.status}\uFF09\u4E0D\u5E94\u7559\u5728 docs/adr/\uFF1A\u628A\u6709\u4EF7\u503C\u7684\u88AB\u5426\u65B9\u6848\u4E0E\u8BC1\u636E\u5E76\u5165\u73B0\u884C ADR \u540E\u5220\u9664\u672C\u6587\u4EF6`);
+    } else if (e.supersededBy) {
+      err(e.file, "inactive-entry", `\u6761\u76EE\u5E26\u6709 superseded-by\uFF08${e.supersededBy}\uFF09\uFF0C\u8BF4\u660E\u5DF2\u88AB\u53D6\u4EE3\uFF1A\u8BF7\u5408\u5E76\u5230\u73B0\u884C ADR \u540E\u5220\u9664\u672C\u6587\u4EF6\uFF0C\u6216\u6E05\u9664\u8BE5\u5B57\u6BB5`);
     }
     for (const a of e.aliases) {
-      const key = a.toLowerCase();
+      const key = normalizeRef(a).toLowerCase();
       const owner = aliasOwner.get(key);
       if (owner && owner !== e.id) err(e.file, "alias", `\u522B\u540D ${a} \u5DF2\u88AB ${owner} \u4F7F\u7528`);
-      if (byId.has(a.toUpperCase())) err(e.file, "alias", `\u522B\u540D ${a} \u4E0E\u6761\u76EE\u7F16\u53F7\u51B2\u7A81`);
+      if (byId.has(normalizeRef(a)) && byId.get(normalizeRef(a))?.id !== e.id) {
+        err(e.file, "alias", `\u522B\u540D ${a} \u4E0E\u73B0\u884C\u6761\u76EE\u7F16\u53F7\u51B2\u7A81`);
+      }
       aliasOwner.set(key, e.id);
     }
-    if (e.supersededBy) {
-      const next = byId.get(e.supersededBy);
-      if (!next) err(e.file, "supersede", `superseded-by \u6307\u5411\u4E0D\u5B58\u5728\u7684 ${e.supersededBy}`);
-      else if (!next.supersedes.includes(e.id)) warn(e.file, "supersede", `${e.supersededBy} \u7684 supersedes \u672A\u5217\u51FA ${e.id}`);
-      if (e.status !== "superseded") warn(e.file, "supersede", `\u6709 superseded-by \u4F46 status \u662F ${e.status}`);
-    } else if (e.status === "superseded") {
-      warn(e.file, "supersede", "status \u662F superseded\uFF0C\u4F46\u6CA1\u6709 superseded-by");
-    }
-    for (const prev of e.supersedes) {
-      if (!byId.has(prev)) err(e.file, "supersede", `supersedes \u6307\u5411\u4E0D\u5B58\u5728\u7684 ${prev}`);
-    }
     if (inGit && e.sources.length && ACTIVE_STATUSES.has(e.status) && matchFiles(root, e.sources).length === 0) {
-      warn(e.file, "sources", `sources \u6CA1\u6709\u5339\u914D\u5230\u4EFB\u4F55\u6587\u4EF6\uFF1A${e.sources.join(", ")}`);
+      warn(e.file, "sources", `sources \u6CA1\u6709\u5339\u914D\u5230\u4EFB\u4F55\u6587\u4EF6\uFF08\u4EE3\u7801\u53EF\u80FD\u5DF2\u79FB\u52A8\u6216\u5220\u9664\uFF0C\u8BF7\u590D\u6838\u8BE5 ADR\uFF09\uFF1A${e.sources.join(", ")}`);
     }
-    const text = readFileSync4(join5(root, e.file), "utf8");
+    const text = readFileSync5(join6(root, e.file), "utf8");
     const offset = text.split("\n").length - e.body.split("\n").length;
-    warnings.push(...lintProse(e.file, e.body.replace(/^#\s+.*$/m, ""), { maxLines: MAX_LINES[e.kind], lineOffset: offset }));
+    warnings.push(...lintProse(e.file, e.body.replace(/^#\s+.*$/m, ""), { maxLines: MAX_LINES, lineOffset: offset }));
     if (ACTIVE_STATUSES.has(e.status)) {
+      const noFence = stripFences(bodyWithoutTitle);
+      if (!e.recheckWhen) {
+        for (const para of noFence.split(/\n\s*\n/)) {
+          const claimText = para.replace(/`[^`]*`/g, "");
+          if (EMPIRICAL_CLAIM_RE.test(claimText) && !CONDITION_ANCHOR_RE.test(para) && !/\[(推断|未确认)\]/.test(claimText)) {
+            err(
+              e.file,
+              "empirical-condition",
+              "\u5B9E\u6D4B\u7ED3\u8BBA\u7F3A\u5C11\u5F53\u65F6\u7684\u6D4B\u8BD5\u6761\u4EF6\uFF1A\u5728\u540C\u6BB5\u8865\u5145\u6D4B\u8BD5\u65E5\u671F/\u6837\u672C\u91CF\uFF0C\u6216\u7528 frontmatter \u5B57\u6BB5 recheck-when \u5199\u660E\u91CD\u67E5\u6761\u4EF6"
+            );
+            break;
+          }
+        }
+      }
       e.body.split("\n").forEach((line, i) => {
         if (!line.replace(/`[^`]*`/g, "").includes("[\u8FC7\u671F]")) return;
         warn(
           e.file,
           "stale-note",
-          '\u6709\u6548\u6761\u76EE\u6B63\u6587\u91CC\u6709 [\u8FC7\u671F] \u6CE8\u91CA\uFF1A\u8BFB\u8005\u4F1A\u628A\u65E7\u7ED3\u8BBA\u5F53\u6210\u73B0\u884C\u7ED3\u8BBA\u3002\u628A\u6B63\u6587\u6539\u5199\u6210\u73B0\u884C\u7ED3\u8BBA\uFF0C\u5E76\u5199\u660E\u4FEE\u8BA2\u7406\u7531\uFF08\u4F8B\u5982"\u539F\u4E3A X\uFF0C\u6539\u4E3A Y\uFF1A\u7406\u7531"\uFF09\uFF0C\u5220\u6389\u8FD9\u53E5\u6CE8\u91CA',
+          "\u6709\u6548\u6761\u76EE\u6B63\u6587\u91CC\u6709 [\u8FC7\u671F] \u6CE8\u91CA\uFF1A\u8BFB\u8005\u4F1A\u628A\u65E7\u7ED3\u8BBA\u5F53\u6210\u73B0\u884C\u7ED3\u8BBA\u3002\u628A\u6B63\u6587\u6539\u5199\u6210\u73B0\u884C\u7ED3\u8BBA\uFF0C\u6216\u7528 --supersedes \u53D6\u4EE3\u5E76\u5220\u9664\u65E7\u6761",
           offset + i + 1
         );
       });
@@ -677,118 +941,188 @@ function runCheck(root, entries, inGit) {
       cur = byId.get(cur)?.supersededBy ?? "";
     }
   }
+  const agentsPath = join6(root, AGENTS_FILE);
+  if (!existsSync6(agentsPath)) {
+    err(AGENTS_FILE, "entrypoint", "\u7F3A\u5C11 AGENTS.md \u5165\u53E3\u6587\u4EF6\uFF1A\u8FD0\u884C docstrata init \u5199\u5165\u5165\u53E3\u6307\u5F15");
+  } else {
+    const marker = findGeneratedRegion(readFileSync5(agentsPath, "utf8"));
+    if (marker.kind === "none") err(AGENTS_FILE, "entrypoint", "AGENTS.md \u7F3A\u5C11 docstrata \u6258\u7BA1\u533A\uFF1A\u8FD0\u884C docstrata init \u5199\u5165\u5165\u53E3\u6307\u5F15");
+    else if (marker.kind === "malformed") err(AGENTS_FILE, "entrypoint", `AGENTS.md \u6258\u7BA1\u533A\u6B8B\u7F3A\uFF08${marker.reason}\uFF09\uFF1A\u8BF7\u4FEE\u590D\u540E\u91CD\u65B0\u8FD0\u884C docstrata index`);
+  }
+  if (opts.verifyIndexSync && !errors.some((i) => i.rule === "entrypoint")) {
+    try {
+      const plans = planManagedFiles(root, entries, { skipLegacyIndex: true });
+      for (const p of plans) {
+        if (p.changed) {
+          err(p.file, "index-out-of-sync", "\u751F\u6210\u7D22\u5F15\u6216\u5165\u53E3\u6258\u7BA1\u533A\u4E0E\u5F53\u524D\u5185\u5BB9\u4E0D\u4E00\u81F4\uFF1A\u8FD0\u884C docstrata index \u5E76\u6682\u5B58\u53D8\u66F4\u540E\u518D\u63D0\u4EA4");
+        }
+      }
+    } catch (e) {
+      err(INDEX_FILE, "index-out-of-sync", e.message);
+    }
+  }
+  const legacyGotchas = legacyGotchaFiles(root);
+  if (legacyGotchas.length > 0) {
+    err("docs/gotchas", "legacy-gotchas", `\u65E7\u76EE\u5F55 docs/gotchas/ \u4ECD\u6709 ${legacyGotchas.length} \u6761\u672A\u8FC1\u5165 docs/adr/\uFF0C\u8BF7\u8FC1\u79FB\u540E\u5220\u9664\u8BE5\u76EE\u5F55`);
+  }
   for (const file of proseDocs(root)) {
-    const text = readFileSync4(join5(root, file), "utf8");
+    const text = readFileSync5(join6(root, file), "utf8");
     warnings.push(...lintProse(file, text));
-    const injected = file === INDEX_FILE ? compactIndex(text).length : 0;
-    if (injected > INDEX_MAX_CHARS) {
-      warn(file, "length", `INDEX \u6CE8\u5165\u7248 ${injected} \u5B57\u7B26\uFF0C\u8D85\u8FC7 ${INDEX_MAX_CHARS}\uFF1A\u4F1A\u8BDD\u5F00\u59CB\u6CE8\u5165\u65F6\u4F1A\u88AB\u622A\u65AD\uFF0C\u7CBE\u7B80\u624B\u5199\u90E8\u5206\u6216\u7F29\u77ED\u6761\u76EE\u6807\u9898`);
+  }
+  const docs2 = config.docGovernance ? scanDocsGovernance(root, config) : [];
+  if (config.docGovernance) {
+    for (const d of docs2) {
+      if (d.status === "wrong-dir") err(d.file, "doc-dir", d.reason ?? "\u6587\u6863\u76EE\u5F55\u4E0D\u5408\u89C4");
+      else if (d.status === "non-chinese-name") err(d.file, "doc-name", d.reason ?? "\u6587\u6863\u6587\u4EF6\u540D\u7F3A\u5C11\u4E2D\u6587");
     }
   }
   if (inGit) {
-    for (const r of brokenLinks(root)) warn(r.file, "broken-link", `\u94FE\u63A5\u6307\u5411\u4E0D\u5B58\u5728\u7684\u6587\u4EF6\uFF1A${r.text}`, r.line);
+    for (const r of brokenLinks(root)) err(r.file, "broken-link", `\u94FE\u63A5\u6307\u5411\u4E0D\u5B58\u5728\u7684\u6587\u4EF6\uFF1A${r.text}`, r.line);
   }
-  return { entries, freshness: freshnessMap(root, entries, inGit), errors, warnings };
+  return { entries, docs: docs2, errors, warnings };
 }
 function proseDocs(root) {
-  const dir = join5(root, "docs");
-  if (!existsSync5(dir)) return [];
-  return readdirSync3(dir).filter((n) => n.endsWith(".md")).sort().map((n) => `docs/${n}`);
+  const dir = join6(root, "docs");
+  const st = lstatSafe2(dir);
+  if (!st?.isDirectory() || st.isSymbolicLink()) return [];
+  return readdirSync3(dir).filter((n) => {
+    if (!n.endsWith(".md")) return false;
+    const fs = lstatSafe2(join6(dir, n));
+    return Boolean(fs?.isFile() && !fs.isSymbolicLink());
+  }).sort().map((n) => `docs/${n}`);
 }
 function formatReport(r, inGit) {
   const lines = [];
-  const count = (k) => r.entries.filter((e) => e.kind === k).length;
-  lines.push(`docstrata check\uFF1A${r.entries.length} \u6761\u6761\u76EE\uFF08\u51B3\u7B56 ${count("decision")}\uFF0C\u8E29\u5751 ${count("gotcha")}\uFF09`);
-  if (!inGit) lines.push("\u4E0D\u662F git \u4ED3\u5E93\uFF1A\u8DF3\u8FC7\u8FC7\u671F\u68C0\u6D4B\u3002");
+  const activeCount = r.entries.filter((e) => ACTIVE_STATUSES.has(e.status)).length;
+  lines.push(`docstrata check\uFF1A${activeCount} \u6761\u6709\u6548 ADR\uFF08\u5171 ${r.entries.length} \u4E2A\u6587\u4EF6\uFF09`);
+  if (!inGit) lines.push("\u4E0D\u662F git \u4ED3\u5E93\uFF1A\u8DF3\u8FC7\u65AD\u94FE\u4E0E\u4EE3\u7801\u8DEF\u5F84\u5339\u914D\u68C0\u67E5\u3002");
   const section = (title, items) => {
     if (items.length === 0) return;
     lines.push("", `${title}\uFF08${items.length}\uFF09`, ...items.map((s) => `  ${s}`));
   };
   const loc = (i) => i.line ? `${i.file}:${i.line}` : i.file;
-  const pick = (f) => r.entries.filter((e) => r.freshness.get(e.id) === f);
-  const entryLine = (e) => `${e.id} ${e.title} \xB7 ${e.file}`;
-  section("\u9519\u8BEF", r.errors.map((i) => `${loc(i)}  ${i.message}`));
-  section("\u8FC7\u671F \u2014 \u590D\u6838\u540E\u8FD0\u884C docstrata verify <id>\uFF1B\u6574\u6761\u4E0D\u6210\u7ACB\u7528 record --supersedes <id> \u53D6\u4EE3\uFF0C\u90E8\u5206\u4E0D\u6210\u7ACB\u76F4\u63A5\u6539\u6761\u76EE\u6B63\u6587", pick("stale").map(entryLine));
-  section("\u672A\u6838\u5B9E \u2014 \u6709 sources \u4F46\u6CA1\u6709\u6838\u5B9E\u8BB0\u5F55\uFF0C\u590D\u6838\u540E\u8FD0\u884C docstrata verify <id>", pick("unverified").map(entryLine));
-  const noSources = pick("no-sources");
-  if (noSources.length) lines.push("", `\u65E0 sources\uFF0C\u4E0D\u53C2\u4E0E\u8FC7\u671F\u68C0\u6D4B\uFF08${noSources.length}\uFF09\uFF1A${noSources.map((e) => e.id).join("\u3001")}`);
-  const broken = r.warnings.filter((i) => i.rule === "broken-link");
-  section("\u65AD\u94FE \u2014 \u6539\u4E3A\u6307\u5411\u73B0\u6709\u6587\u4EF6\uFF1B\u65E7\u6587\u6863\u5DF2\u5F52\u6863\u7684\u6307\u5411 docs/archive/ \u4E0B\u7684\u540C\u540D\u6587\u4EF6", broken.map((i) => `${loc(i)}  ${i.message}`));
-  section("\u5199\u4F5C\u63D0\u793A", r.warnings.filter((i) => i.rule !== "broken-link").map((i) => `${loc(i)}  [${i.rule}] ${i.message}`));
-  if (r.errors.length === 0 && r.warnings.length === 0 && pick("stale").length === 0) lines.push("", "\u6CA1\u6709\u95EE\u9898\u3002");
+  section("\u9519\u8BEF\uFF08\u963B\u65AD\u63D0\u4EA4\uFF09", r.errors.map((i) => `${loc(i)}  [${i.rule}] ${i.message}`));
+  section("\u63D0\u793A", r.warnings.map((i) => `${loc(i)}  [${i.rule}] ${i.message}`));
+  if (r.errors.length === 0 && r.warnings.length === 0) lines.push("", "\u6CA1\u6709\u95EE\u9898\u3002");
   return lines.join("\n");
 }
 function reportJson(r) {
-  const pick = (f) => r.entries.filter((e) => r.freshness.get(e.id) === f).map((e) => e.id);
   return {
-    entries: r.entries.map((e) => ({ id: e.id, kind: e.kind, title: e.title, status: e.status, file: e.file, freshness: r.freshness.get(e.id) })),
-    stale: pick("stale"),
-    unverified: pick("unverified"),
-    noSources: pick("no-sources"),
+    entries: r.entries.map((e) => ({
+      id: e.id,
+      title: e.title,
+      status: e.status,
+      file: e.file,
+      recheckWhen: e.recheckWhen || void 0
+    })),
+    docs: r.docs,
     errors: r.errors,
     warnings: r.warnings
   };
 }
 
-// src/config.ts
-import { existsSync as existsSync6, mkdirSync as mkdirSync2, readFileSync as readFileSync5, writeFileSync as writeFileSync3 } from "node:fs";
-import { join as join6 } from "node:path";
-var DEFAULT_CONFIG = {
-  stopHook: "block",
-  autoMigrateMaxFiles: 5,
-  autoMigrateMaxLines: 300
-};
-var CONFIG_FILE = ".docstrata/config.json";
-function isInitialized(root) {
-  return existsSync6(join6(root, CONFIG_FILE));
-}
-function loadConfig(root) {
-  const file = join6(root, CONFIG_FILE);
-  if (!existsSync6(file)) return { ...DEFAULT_CONFIG };
-  try {
-    return { ...DEFAULT_CONFIG, ...JSON.parse(readFileSync5(file, "utf8")) };
-  } catch {
-    return { ...DEFAULT_CONFIG };
-  }
-}
-function writeDefaultConfig(root) {
-  const file = join6(root, CONFIG_FILE);
-  if (existsSync6(file)) return false;
-  mkdirSync2(join6(root, ".docstrata"), { recursive: true });
-  writeFileSync3(file, JSON.stringify(DEFAULT_CONFIG, null, 2) + "\n");
-  return true;
-}
-function stateDir(root) {
-  const dir = join6(root, ".docstrata", "state");
-  if (!existsSync6(dir)) {
-    mkdirSync2(dir, { recursive: true });
-    writeFileSync3(join6(dir, ".gitignore"), "*\n");
-  }
-  return dir;
-}
-
 // src/ledger.ts
-import { existsSync as existsSync7 } from "node:fs";
-import { basename as basename2, join as join7 } from "node:path";
+import { existsSync as existsSync7, readFileSync as readFileSync6, realpathSync, statSync } from "node:fs";
+import { basename as basename3, join as join7, posix as posix2, sep } from "node:path";
 var NO_LEDGER = /* @__PURE__ */ new Set(["wiki.md", "repo-wiki.md", "INDEX.md"]);
 function needsLedger(file) {
-  return !NO_LEDGER.has(basename2(file));
+  return !NO_LEDGER.has(basename3(file));
 }
 function ledgerPath(file) {
-  return `docs/archive/${basename2(file).replace(/\.md$/, "")}.map.md`;
+  return `docs/archive/${basename3(file).replace(/\.md$/, "")}.map.md`;
 }
 function units(text) {
-  const out = [];
+  const lines = text.split("\n");
+  const starts = [];
   let fence = false;
-  text.split("\n").forEach((l, i) => {
+  lines.forEach((l, i) => {
     if (/^\s*(```|~~~)/.test(l)) fence = !fence;
     if (fence) return;
     const heading = /^#{1,6}\s/.test(l);
     const item = /^([-*+]|\d+[.)])\s/.test(l) && !/^[-*+]\s+\*\*[^*]+\*\*\s*[：:]/.test(l);
-    if (heading || item) out.push({ line: i + 1, text: l.trim() });
+    if (heading || item) starts.push({ line: i + 1, idx: i, text: l.trim() });
   });
-  if (out.length === 0 && text.trim()) out.push({ line: 1, text: text.trim().split("\n")[0] });
+  if (starts.length === 0 && text.trim()) {
+    return [{ line: 1, text: text.trim().split("\n")[0], span: text }];
+  }
+  if (starts.length > 0 && starts[0].idx > 0) {
+    const preLines = lines.slice(0, starts[0].idx);
+    const firstNonEmpty = preLines.findIndex((l) => l.trim().length > 0);
+    if (firstNonEmpty !== -1) {
+      starts.unshift({ line: firstNonEmpty + 1, idx: firstNonEmpty, text: lines[firstNonEmpty].trim() });
+    }
+  }
+  return starts.map((s, k) => {
+    const endIdx = k + 1 < starts.length ? starts[k + 1].idx : lines.length;
+    return { line: s.line, text: s.text, span: lines.slice(s.idx, endIdx).join("\n") };
+  });
+}
+function stripFences2(text) {
+  let fence = false;
+  const out = [];
+  for (const l of text.split("\n")) {
+    if (/^\s*(```|~~~)/.test(l)) {
+      fence = !fence;
+      continue;
+    }
+    if (!fence) out.push(l);
+  }
+  return out.join("\n");
+}
+function normSpace(s) {
+  return s.replace(/\s+/g, "");
+}
+function extractHardTokens(span, selfFile) {
+  const clean = stripFences2(span);
+  const selfBase = basename3(selfFile);
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  const push = (kind, raw, norm) => {
+    const key = `${kind}:${norm}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ kind, raw, norm });
+  };
+  for (const m of clean.matchAll(/(?<![0-9])20\d{2}[-/.]\d{1,2}(?:[-/.]\d{1,2})?(?![0-9])/g)) {
+    push("date", m[0], m[0]);
+  }
+  for (const m of clean.matchAll(/(?<![0-9])20\d{2}\s*年\s*\d{1,2}\s*月(?:\s*\d{1,2}\s*日)?/g)) {
+    push("date", m[0].trim(), normSpace(m[0]));
+  }
+  for (const m of clean.matchAll(
+    /(?<![A-Za-z0-9_])-?\d+(?:\.\d+)?\s*(?:%|ms|s|MB|GB|KB|次|条|家|个|行|篇|份|元|万)(?![A-Za-z0-9_])|(?<![A-Za-z0-9_./-])\d+\s*\/\s*\d+(?![A-Za-z0-9_./-])/g
+  )) {
+    const raw = m[0].trim();
+    push("metric", raw, normSpace(raw));
+  }
+  for (const m of clean.matchAll(/`([^`\n]{2,60})`/g)) {
+    const t = m[1].trim();
+    if (!t || /^https?:\/\//i.test(t) || /^<[^>]+>$/.test(t)) continue;
+    if (t === selfFile || t === selfBase) continue;
+    if (!/[A-Za-z0-9_./-]/.test(t)) continue;
+    push("code", t, t);
+  }
   return out;
+}
+function escapeRe(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function targetContainsToken(targetText, token) {
+  const clean = stripFences2(targetText);
+  if (token.kind === "date") {
+    const pattern = token.norm.replace(/[-/.]/g, "[-/.]").replace(/年/g, "\\s*\u5E74\\s*").replace(/月/g, "\\s*\u6708\\s*").replace(/日/g, "\\s*\u65E5");
+    return new RegExp(`(?<![0-9])${pattern}(?![0-9])`).test(clean);
+  }
+  if (token.kind === "metric") {
+    if (token.norm.includes("/")) {
+      const [a, b] = token.norm.split("/");
+      return new RegExp(`(?<![A-Za-z0-9_./-])${escapeRe(a)}\\s*\\/\\s*${escapeRe(b)}(?![A-Za-z0-9_./-])`).test(clean);
+    }
+    const m = /^(-?\d+(?:\.\d+)?)(.+)$/.exec(token.norm);
+    if (!m) return clean.includes(token.raw);
+    return new RegExp(`(?<![A-Za-z0-9_0-9])${escapeRe(m[1])}\\s*${escapeRe(m[2])}(?![A-Za-z0-9_])`).test(clean);
+  }
+  return new RegExp(`(?<![A-Za-z0-9_])${escapeRe(token.norm)}(?![A-Za-z0-9_])`).test(targetText);
 }
 function renderLedger(file, text) {
   const rows = units(text).map((u) => {
@@ -798,10 +1132,11 @@ function renderLedger(file, text) {
   return [
     `# \u8FC1\u79FB\u53F0\u8D26\uFF1A${file}`,
     "",
-    `\u8FC1\u79FB\u65F6\u5728\u6BCF\u884C \u2192 \u4E4B\u540E\u586B\u8FD9\u4E2A\u5355\u5143\u7684\u53BB\u5411\u3002\`docstrata migrate --archive ${file}\` \u5F52\u6863\u524D\u9010\u884C\u6821\u9A8C\uFF0C\u6709\u672A\u586B\u6216\u65E0\u6548\u7684\u53BB\u5411\u5C31\u62D2\u7EDD\u5F52\u6863\u3002\u53BB\u5411\u5199\u6CD5\uFF1A`,
+    `\u8FC1\u79FB\u65F6\u5728\u6BCF\u884C \u2192 \u4E4B\u540E\u586B\u8FD9\u4E2A\u5355\u5143\u7684\u53BB\u5411\u3002\`docstrata migrate --archive ${file}\` \u5F52\u6863\u524D\u9010\u884C\u6821\u9A8C\uFF0C\u6709\u672A\u586B\u3001\u65E0\u6548\u53BB\u5411\u6216\u9057\u6F0F\u786C\u6570\u636E\u5C31\u62D2\u7EDD\u5F52\u6863\u3002\u53BB\u5411\u5199\u6CD5\uFF1A`,
     "",
-    "- \u6761\u76EE\u7F16\u53F7\u6216\u522B\u540D\uFF1A`ADR-0012`\u3001`GOTCHA-0003`\u3001`D12`\uFF0C\u591A\u4E2A\u7528\u9017\u53F7\u5206\u9694",
+    "- \u6761\u76EE\u7F16\u53F7\u6216\u522B\u540D\uFF1A`ADR-0012`\u3001`D12`\uFF0C\u591A\u4E2A\u7528\u9017\u53F7\u5206\u9694",
     "- \u6587\u4EF6\u8DEF\u5F84\uFF1A`docs/prd.md`\uFF0C\u53EF\u5E26\u7AE0\u8282\uFF0C\u4F8B\u5982 `docs/prd.md#\u9700\u6C42`",
+    "- \u4E3B\u52A8\u820D\u5F03\u90E8\u5206\u786C\u6570\u636E\u65F6\u52A0\u6CE8\uFF1A`ADR-0012\uFF08\u5220\u7EC6\u8282\uFF1A<\u7406\u7531>\uFF09`",
     "- `\u5220\u9664\uFF1A<\u7406\u7531>`\uFF0C\u4F8B\u5982 `\u5220\u9664\uFF1A\u4EE3\u7801\u80FD\u63A8\u51FA`\u3001`\u5220\u9664\uFF1Agit \u53EF\u590D\u539F`",
     "- `\u540C\u4E0A`\uFF1A\u4E0E\u4E0A\u4E00\u884C\u76F8\u540C",
     "",
@@ -813,16 +1148,64 @@ function renderLedger(file, text) {
     ""
   ].join("\n");
 }
-function checkLedger(root, file, ledger, entries) {
-  const known = new Set(entries.flatMap((e) => [e.id, ...e.aliases.map((a) => a.toUpperCase())]));
-  const self = /* @__PURE__ */ new Set([file, `docs/archive/${basename2(file)}`]);
+function normalizeRelPath(p) {
+  return posix2.normalize(p.replace(/\\/g, "/")).replace(/^\.\//, "");
+}
+function resolveSafeRepoFile(rootReal, root, relPath) {
+  const norm = normalizeRelPath(relPath);
+  if (!norm || norm.startsWith("/") || norm === ".." || norm.startsWith("../")) {
+    return { error: `\u8DEF\u5F84\u8D8A\u754C\uFF08${relPath}\uFF09` };
+  }
+  const abs = join7(root, norm);
+  if (!existsSync7(abs)) return { error: "\u4E0D\u662F\u73B0\u6709\u6761\u76EE\uFF0C\u4E5F\u4E0D\u662F\u73B0\u6709\u6587\u4EF6" };
+  try {
+    const real = realpathSync(abs);
+    if (real !== rootReal && !real.startsWith(rootReal + sep)) {
+      return { error: `\u8DEF\u5F84\u6307\u5411\u4ED3\u5E93\u4E4B\u5916\uFF08${relPath}\uFF09` };
+    }
+    const st = statSync(real);
+    if (!st.isFile()) return { error: `\u76EE\u6807\u4E0D\u662F\u666E\u901A\u6587\u4EF6\uFF08${relPath}\uFF09` };
+    return { abs: real, rel: norm };
+  } catch (e) {
+    return { error: `\u65E0\u6CD5\u8BFB\u53D6\u76EE\u6807\u6587\u4EF6\uFF08${e.message}\uFF09` };
+  }
+}
+function checkLedger(root, file, ledger, entries, archivingBatch = []) {
+  const rootReal = realpathSync(root);
+  const normFile = normalizeRelPath(file);
+  const activeEntries = entries.filter((e) => ACTIVE_STATUSES.has(e.status));
+  const sourceText = existsSync7(join7(root, normFile)) ? readFileSync6(join7(root, normFile), "utf8") : "";
+  const sourceUnits = units(sourceText);
+  const unitMap = new Map(sourceUnits.map((u) => [u.line, u]));
+  const forbiddenTargets = /* @__PURE__ */ new Set([
+    normFile,
+    `docs/archive/${basename3(normFile)}`,
+    ...archivingBatch.map(normalizeRelPath)
+  ]);
   const result = { total: 0, unfilled: [], invalid: [] };
+  const fileCache = /* @__PURE__ */ new Map();
+  const readCached = (abs) => {
+    if (!fileCache.has(abs)) fileCache.set(abs, readFileSync6(abs, "utf8"));
+    return fileCache.get(abs);
+  };
+  const seenLines = /* @__PURE__ */ new Set();
   let prev = "";
   for (const row of ledger.split("\n")) {
     const m = row.match(/^\s*- L(\d+) [^→]*→(.*)$/);
     if (!m) continue;
     result.total++;
-    const at = `L${m[1]}`;
+    const lineNum = Number(m[1]);
+    const at = `L${lineNum}`;
+    if (seenLines.has(lineNum)) {
+      result.invalid.push(`${at} \u53F0\u8D26\u884C\u53F7\u91CD\u590D`);
+      continue;
+    }
+    seenLines.add(lineNum);
+    const unit = unitMap.get(lineNum);
+    if (!unit) {
+      result.invalid.push(`${at} \u6E90\u6587\u4EF6\u4E2D\u4E0D\u5B58\u5728\u8BE5\u5355\u5143\u884C\u53F7\uFF08\u6E90\u6587\u4EF6\u53EF\u80FD\u5DF2\u6539\u52A8\uFF0C\u8BF7\u91CD\u65B0\u6838\u5BF9\u53F0\u8D26\uFF09`);
+      continue;
+    }
     const raw = m[2].trim();
     const dest = raw === "\u540C\u4E0A" ? prev : raw;
     prev = dest;
@@ -834,11 +1217,67 @@ function checkLedger(root, file, ledger, entries) {
       if (!/^删除[：:]\s*\S/.test(dest)) result.invalid.push(`${at} \u5220\u9664\u6CA1\u5199\u7406\u7531`);
       continue;
     }
-    for (const token of dest.split(/[,，、]/).map((t) => t.replace(/`/g, "").trim()).filter(Boolean)) {
-      const path = token.split("#")[0];
-      if (known.has(token.toUpperCase())) continue;
-      if (self.has(path)) result.invalid.push(`${at} ${token}\uFF08\u53BB\u5411\u4E0D\u80FD\u662F\u88AB\u5F52\u6863\u7684\u6587\u4EF6\u672C\u8EAB\uFF09`);
-      else if (!path || !existsSync7(join7(root, path))) result.invalid.push(`${at} ${token}\uFF08\u4E0D\u662F\u73B0\u6709\u6761\u76EE\uFF0C\u4E5F\u4E0D\u662F\u73B0\u6709\u6587\u4EF6\uFF09`);
+    let skipHardCheck = false;
+    let cleanDest = dest;
+    const dropMatch = /[（(]删细节(?:[：:]\s*([^）)]*))?[）)]/.exec(dest);
+    if (dropMatch) {
+      if (!dropMatch[1]?.trim()) {
+        result.invalid.push(`${at} \u5220\u7EC6\u8282\u6CA1\u5199\u7406\u7531`);
+        continue;
+      }
+      skipHardCheck = true;
+      cleanDest = dest.replace(dropMatch[0], "").trim();
+    }
+    const tokens = cleanDest.split(/[,，、]/).map((t) => t.replace(/`/g, "").trim()).filter(Boolean);
+    if (tokens.length === 0) {
+      result.invalid.push(`${at} \u7F3A\u5C11\u6709\u6548\u53BB\u5411\u76EE\u6807`);
+      continue;
+    }
+    const targetFiles = [];
+    let rowBad = false;
+    for (const token of tokens) {
+      const pathPart = token.split("#")[0];
+      const resolved = resolveEntry(activeEntries, token);
+      if ("entry" in resolved) {
+        const checked2 = resolveSafeRepoFile(rootReal, root, resolved.entry.file);
+        if ("error" in checked2) {
+          result.invalid.push(`${at} ${token}\uFF08${checked2.error}\uFF09`);
+          rowBad = true;
+        } else {
+          targetFiles.push(checked2.abs);
+        }
+        continue;
+      }
+      const normPath = normalizeRelPath(pathPart);
+      if (forbiddenTargets.has(normPath)) {
+        result.invalid.push(`${at} ${token}\uFF08\u53BB\u5411\u4E0D\u80FD\u662F\u88AB\u5F52\u6863\u7684\u6587\u4EF6\u672C\u8EAB\u6216\u540C\u6279\u5F52\u6863\u6587\u4EF6\uFF09`);
+        rowBad = true;
+        continue;
+      }
+      const checked = resolveSafeRepoFile(rootReal, root, normPath);
+      if ("error" in checked) {
+        result.invalid.push(`${at} ${token}\uFF08${checked.error}\uFF09`);
+        rowBad = true;
+      } else {
+        targetFiles.push(checked.abs);
+      }
+    }
+    if (!rowBad && !skipHardCheck && targetFiles.length > 0) {
+      const hardTokens = extractHardTokens(unit.span, normFile);
+      if (hardTokens.length > 0) {
+        const combined = targetFiles.map(readCached).join("\n");
+        const missing = hardTokens.filter((tok) => !targetContainsToken(combined, tok));
+        if (missing.length > 0) {
+          const shown = missing.slice(0, 5).map((t) => `\`${t.raw}\``).join("\u3001");
+          const extra = missing.length > 5 ? ` \u7B49 ${missing.length} \u9879` : "";
+          result.invalid.push(`${at} \u9057\u6F0F\u786C\u6570\u636E\uFF1A${shown}${extra} \u672A\u51FA\u73B0\u5728\u76EE\u6807 ${cleanDest}\uFF08\u8865\u5165\u76EE\u6807\uFF0C\u6216\u5728\u53BB\u5411\u540E\u6CE8"\uFF08\u5220\u7EC6\u8282\uFF1A<\u7406\u7531>\uFF09"\uFF09`);
+        }
+      }
+    }
+  }
+  for (const u of sourceUnits) {
+    if (!seenLines.has(u.line)) {
+      result.invalid.push(`L${u.line} \u6E90\u5355\u5143\u7F3A\u5C11\u5BF9\u5E94\u7684\u53F0\u8D26\u884C\uFF08\u8BF7\u8865\u9F50\u6216\u91CD\u65B0\u751F\u6210\u53F0\u8D26\uFF09`);
     }
   }
   return result;
@@ -848,23 +1287,43 @@ function checkLedger(root, file, ledger, entries) {
 var UserError = class extends Error {
 };
 var REF_LIST_MAX = 30;
+var HOOK_BEGIN = "# docstrata:begin";
+var HOOK_END = "# docstrata:end";
+var HOOK_SNIPPET = [
+  HOOK_BEGIN,
+  "if ! command -v docstrata >/dev/null 2>&1; then",
+  '  echo "docstrata: \u672A\u5728 PATH \u4E2D\u627E\u5230 docstrata\uFF0C\u8BF7\u5B89\u88C5\u540E\u518D\u63D0\u4EA4\uFF08\u6216\u4E34\u65F6\u7528 git commit --no-verify\uFF09" >&2',
+  "  exit 1",
+  "fi",
+  `DOCSTRATA_OUT=$(docstrata check --no-write 2>&1) || { printf '%s\\n' "$DOCSTRATA_OUT" >&2; exit 1; }`,
+  HOOK_END
+].join("\n");
+var SHELL_SHEBANG_RE = /^#!\s*(?:\/usr\/bin\/env\s+(?:-S\s+)?(?:sh|bash|zsh|dash)|(?:\/[\w.-]+)*\/(?:sh|bash|zsh|dash))(?:\s|$)/;
 function today() {
   const d = /* @__PURE__ */ new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
-function verifiedFields(root, sources) {
-  if (!isGitRepo(root)) return {};
-  return {
-    "verified-at": headCommit(root) ?? "",
-    "sources-hash": sources.length ? sourcesHash(root, sources) : ""
-  };
-}
 function changedLine(changed) {
-  return changed.length ? [`\u5DF2\u66F4\u65B0\u7D22\u5F15\uFF1A${changed.join("\u3001")}`] : [];
+  return changed.length ? [`\u5DF2\u66F4\u65B0\uFF1A${changed.join("\u3001")}`] : [];
 }
+function dedupeAliases(list2) {
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const raw of list2) {
+    const item = normalizeRef(raw);
+    const key = item.toLowerCase();
+    if (!item || seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
+}
+var ACCEPTED_LEGACY_KINDS = /* @__PURE__ */ new Set(["", "adr", "decision", "gotcha"]);
 function record(root, a) {
-  if (a.kind !== "decision" && a.kind !== "gotcha") throw new UserError('\u7528\u6CD5\uFF1Adocstrata record decision|gotcha --title "<\u6807\u9898>"\uFF0C\u6B63\u6587\u4ECE stdin \u4F20\u5165');
-  const kind = a.kind;
+  const rawKind = (a.kind ?? "").trim().toLowerCase();
+  if (!ACCEPTED_LEGACY_KINDS.has(rawKind)) {
+    throw new UserError(`\u672A\u77E5\u53C2\u6570 "${a.kind}"\u3002\u7528\u6CD5\uFF1Adocstrata record --title "<\u7ED3\u8BBA\u6807\u9898>" [--sources "<glob>"] [--recheck-when "<\u6761\u4EF6>"] [--supersedes <id>]`);
+  }
   let body = a.body.trim();
   let title = a.title?.trim() ?? "";
   const h1 = /^#\s+(.+?)\s*(\n|$)/.exec(body);
@@ -873,121 +1332,253 @@ function record(root, a) {
     body = body.slice(h1[0].length).trim();
   }
   if (!title) throw new UserError('\u7F3A\u5C11\u6807\u9898\uFF1A\u7528 --title\uFF0C\u6216\u8BA9\u6B63\u6587\u7B2C\u4E00\u884C\u662F "# \u6807\u9898"');
-  if (!body) throw new UserError(`\u6B63\u6587\u4E3A\u7A7A\uFF1A\u6B63\u6587\u4ECE stdin \u4F20\u5165\uFF0C\u4F8B\u5982 docstrata record decision --title "\u2026" <<'EOF' \u2026 EOF`);
+  if (!body) throw new UserError(`\u6B63\u6587\u4E3A\u7A7A\uFF1A\u6B63\u6587\u4ECE stdin \u4F20\u5165\uFF0C\u4F8B\u5982 docstrata record --title "\u2026" <<'EOF' \u2026 EOF`);
+  if (a.recheckWhen && /[\r\n]/.test(a.recheckWhen)) {
+    throw new UserError("--recheck-when \u4E0D\u80FD\u5305\u542B\u6362\u884C\uFF0C\u8BF7\u5199\u6210\u5355\u884C\u6761\u4EF6");
+  }
   const status = a.status ?? "accepted";
   if (!ACTIVE_STATUSES.has(status)) throw new UserError("--status \u53EA\u80FD\u662F accepted \u6216 proposed");
   const entries = loadEntries(root);
+  const legacyGotchas = legacyGotchaFiles(root);
   const replaced = [];
+  const replacedIds = /* @__PURE__ */ new Set();
   for (const ref of a.supersedes) {
+    if (rawKind === "gotcha" && legacyGotchas.length > 0 && /^\d+$/.test(ref.trim())) {
+      throw new UserError(`\u5B58\u5728\u672A\u8FC1\u79FB\u7684 docs/gotchas/\uFF0C\u88F8\u6570\u5B57 "${ref}" \u6709\u6B67\u4E49\uFF1A\u8BF7\u4F7F\u7528\u5B8C\u6574\u7F16\u53F7\u5982 ADR-0001 \u6216\u8FC1\u5165\u540E\u7684 GOTCHA-0001 \u522B\u540D`);
+    }
     const r = resolveEntry(entries, ref);
     if ("error" in r) throw new UserError(r.error);
-    if (!ACTIVE_STATUSES.has(r.entry.status)) {
-      throw new UserError(`${r.entry.id} \u72B6\u6001\u662F ${r.entry.status}\uFF0C\u4E0D\u80FD\u518D\u88AB\u53D6\u4EE3${r.entry.supersededBy ? `\uFF1B\u53D6\u4EE3\u5B83\u7684\u662F ${r.entry.supersededBy}` : ""}`);
-    }
+    if (replacedIds.has(r.entry.id)) continue;
+    replacedIds.add(r.entry.id);
     replaced.push(r.entry);
   }
+  const inGit = isGitRepo(root);
+  if (inGit) {
+    for (const e of replaced) {
+      if (isTracked(root, e.file) && isFileDirty(root, e.file)) {
+        throw new UserError(`\u88AB\u53D6\u4EE3\u7684 ${e.id}\uFF08${e.file}\uFF09\u6709\u672A\u63D0\u4EA4\u6539\u52A8\uFF0C\u62D2\u7EDD\u76F4\u63A5\u5220\u9664\uFF1A\u8BF7\u5148\u63D0\u4EA4\u6216\u6E05\u7406\u8BE5\u6587\u4EF6\u6539\u52A8\u540E\u518D --supersedes`);
+      }
+    }
+  }
+  const remainingEntries = entries.filter((e) => !replacedIds.has(e.id));
   for (const alias of a.aliases) {
-    const r = resolveEntry(entries, alias);
+    const r = resolveEntry(remainingEntries, alias);
     if ("entry" in r) throw new UserError(`\u522B\u540D ${alias} \u5DF2\u88AB ${r.entry.id} \u4F7F\u7528`);
   }
-  const num = nextNumber(entries, kind);
-  const id = formatId(kind, num);
-  const file = `${KIND_INFO[kind].dir}/${String(num).padStart(4, "0")}-${a.slug ? slugify(a.slug) : slugify(title)}.md`;
+  const inheritedAliases = dedupeAliases([
+    ...a.aliases,
+    ...replaced.flatMap((e) => [e.id, ...e.aliases])
+  ]);
+  const num = nextNumber(entries);
+  const id = formatId(num);
+  const file = `${ADR_DIR}/${String(num).padStart(4, "0")}-${a.slug ? slugify(a.slug) : slugify(title)}.md`;
   const data = {
     status,
     supersedes: replaced.map((e) => e.id),
-    aliases: a.aliases,
+    aliases: inheritedAliases,
     sources: a.sources,
-    ...verifiedFields(root, a.sources),
+    ...a.recheckWhen?.trim() ? { "recheck-when": a.recheckWhen.trim() } : {},
     created: today()
   };
-  mkdirSync3(join8(root, KIND_INFO[kind].dir), { recursive: true });
+  mkdirSync3(join8(root, ADR_DIR), { recursive: true });
   writeFileSync4(join8(root, file), renderNewEntry(data, title, body));
-  for (const e of replaced) updateFrontmatter(root, e, { status: "superseded", "superseded-by": id });
+  const danglingRefs = [];
+  for (const e of replaced) {
+    const refs = referencesTo(root, e.file, replaced.map((x) => x.file));
+    for (const r of refs.slice(0, 10)) danglingRefs.push(`  ${r.file}:${r.line}  ${r.text.slice(0, 80)}`);
+    if (inGit && isTracked(root, e.file)) gitRemove(root, e.file);
+    else if (existsSync8(join8(root, e.file))) unlinkSync(join8(root, e.file));
+  }
   const lines = [`\u5DF2\u8BB0\u5F55 ${id}\uFF1A${file}`];
-  if (replaced.length) lines.push(`\u5DF2\u6807\u8BB0\u4E3A superseded\uFF1A${replaced.map((e) => e.id).join("\u3001")}`);
-  if (a.sources.length === 0) lines.push("\u63D0\u793A\uFF1A\u6CA1\u6709 --sources\uFF0C\u8FD9\u6761\u4E0D\u53C2\u4E0E\u8FC7\u671F\u68C0\u6D4B\u3002\u5BF9\u5E94\u4EE3\u7801\u660E\u786E\u65F6\u8865\u4E0A\uFF1Adocstrata verify " + id + ' --sources "<glob>"');
-  else if (isGitRepo(root) && matchFiles(root, a.sources).length === 0) lines.push(`\u63D0\u793A\uFF1Asources \u6CA1\u6709\u5339\u914D\u5230\u4EFB\u4F55\u6587\u4EF6\uFF1A${a.sources.join(", ")}`);
+  if (replaced.length) {
+    lines.push(`\u5DF2\u53D6\u4EE3\u5E76\u5220\u9664\u65E7\u6761\uFF1A${replaced.map((e) => e.id).join("\u3001")}\uFF08\u65E7\u7F16\u53F7\u4E0E\u522B\u540D\u5DF2\u7531 ${id} \u7EE7\u627F\uFF09`);
+  }
+  if (danglingRefs.length) {
+    lines.push(`\u6CE8\u610F\uFF1A\u4EE5\u4E0B\u4F4D\u7F6E\u4ECD\u76F4\u63A5\u5F15\u7528\u4E86\u5DF2\u5220\u9664\u7684\u65E7\u6587\u4EF6\u540D\uFF0C\u8BF7\u6539\u4E3A\u6307\u5411 ${file}\uFF1A`, ...danglingRefs);
+  }
+  if (a.sources.length && inGit && matchFiles(root, a.sources).length === 0) {
+    lines.push(`\u63D0\u793A\uFF1Asources \u6CA1\u6709\u5339\u914D\u5230\u4EFB\u4F55\u6587\u4EF6\uFF1A${a.sources.join(", ")}`);
+  }
   lines.push(...changedLine(rebuildIndexes(root, loadEntries(root))));
   const issues = lintProse(file, body);
   if (issues.length) lines.push("\u5199\u4F5C\u63D0\u793A\uFF1A", ...issues.map((i) => `  [${i.rule}] ${i.message}`));
   return { out: lines.join("\n"), code: 0 };
 }
-function verify(root, refs, sources) {
-  if (refs.length === 0) throw new UserError('\u7528\u6CD5\uFF1Adocstrata verify <id>... [--sources "<glob>"]');
-  if (sources.length && refs.length > 1) throw new UserError("--sources \u4E00\u6B21\u53EA\u80FD\u7528\u4E8E\u4E00\u4E2A\u6761\u76EE");
-  if (!isGitRepo(root)) throw new UserError("\u4E0D\u662F git \u4ED3\u5E93\uFF1A\u8FC7\u671F\u68C0\u6D4B\u4E0D\u53EF\u7528\uFF0C\u65E0\u9700 verify");
-  const entries = loadEntries(root);
-  const lines = [];
-  for (const ref of refs) {
-    const r = resolveEntry(entries, ref);
-    if ("error" in r) throw new UserError(r.error);
-    const e = r.entry;
-    const src = sources.length ? sources : e.sources;
-    if (src.length === 0) throw new UserError(`${e.id} \u6CA1\u6709 sources\uFF1A\u7528 --sources "<glob>" \u8865\u4E0A\u5BF9\u5E94\u4EE3\u7801`);
-    updateFrontmatter(root, e, { sources: src, ...verifiedFields(root, src) });
-    lines.push(`\u5DF2\u6838\u5B9E ${e.id}\uFF08sources \u5339\u914D ${matchFiles(root, src).length} \u4E2A\u6587\u4EF6\uFF09`);
-  }
-  lines.push(...changedLine(rebuildIndexes(root, loadEntries(root))));
-  return { out: lines.join("\n"), code: 0 };
-}
-function check(root, json) {
+function check(root, json, noWrite = false) {
   const inGit = isGitRepo(root);
-  const changed = rebuildIndexes(root, loadEntries(root));
-  const report = runCheck(root, loadEntries(root), inGit);
+  let changed = [];
+  if (!noWrite) {
+    const agentsAbs = join8(root, AGENTS_FILE);
+    const hasAgents = existsSync8(agentsAbs) && hasValidGeneratedRegion(readFileSync7(agentsAbs, "utf8"));
+    if (hasAgents) {
+      changed = rebuildIndexes(root, loadEntries(root), { skipLegacyIndex: true });
+    }
+  }
+  const report = runCheck(root, loadEntries(root), inGit, { verifyIndexSync: noWrite });
   const code = report.errors.length ? 1 : 0;
   if (json) return { out: JSON.stringify(reportJson(report), null, 2), code };
   return { out: [formatReport(report, inGit), ...changed.length ? ["", ...changedLine(changed)] : []].join("\n"), code };
 }
 function index(root) {
-  const changed = rebuildIndexes(root, loadEntries(root));
+  const changed = rebuildIndexes(root, loadEntries(root), { ensureAgents: true });
   return { out: changed.length ? changedLine(changed).join("") : "\u7D22\u5F15\u5DF2\u662F\u6700\u65B0\u3002", code: 0 };
+}
+function docs(root, json) {
+  const items = scanDocsGovernance(root);
+  if (json) return { out: JSON.stringify(items, null, 2), code: 0 };
+  if (items.length === 0) return { out: "docs/ \u4E0B\u6682\u65E0\u5F85\u76D8\u70B9\u7684\u975E ADR \u6587\u6863\u3002", code: 0 };
+  const bad = items.filter((i) => i.status !== "ok");
+  const lines = [`docs/ \u6587\u6863\u76D8\u70B9\uFF1A\u5171 ${items.length} \u4EFD\uFF08\u5408\u89C4 ${items.length - bad.length}\uFF0C\u5F85\u6574\u7406 ${bad.length}\uFF09`, ""];
+  for (const item of items) {
+    const tag = item.status === "ok" ? "OK" : item.status === "wrong-dir" ? "\u76EE\u5F55\u4E0D\u5408\u89C4" : "\u9700\u4E2D\u6587\u547D\u540D";
+    const titlePart = item.title ? ` \u2014 ${item.title}` : "";
+    lines.push(`- [${tag}] ${item.file}\uFF08${item.lines} \u884C\uFF09${titlePart}`);
+    if (item.reason) lines.push(`    ${item.reason}`);
+  }
+  return { out: lines.join("\n"), code: 0 };
 }
 var LEGACY = [
   {
     file: "docs/requirements.md",
-    plan: '\u6BCF\u4E2A "### D<n>" \u51B3\u7B56 \u2192 record decision --alias D<n>\uFF08[\u8FC7\u671F] \u7684\u4E5F\u8FC1\u79FB\uFF0C\u518D\u7528 --supersedes \u63A5\u4E0A\u53D6\u4EE3\u5173\u7CFB\uFF09\uFF1BBackground / Goals / Non-goals \u2192 \u5E76\u5165 docs/prd.md\uFF1BR<n> \u9700\u6C42\u4E0E\u9A8C\u6536\u6807\u51C6 \u2192 docs/prd.md \u7684"\u9700\u6C42"\u8282\uFF0C\u4FDD\u7559\u7F16\u53F7\uFF1BConstraints \u6BCF\u6761 \u2192 record decision'
+    plan: '\u6BCF\u4E2A\u6709\u6548 "### D<n>" \u51B3\u7B56 \u2192 record --alias D<n>\uFF1B\u5DF2\u63A8\u7FFB\u7684\u65E7\u51B3\u7B56\u628A\u65E7\u505A\u6CD5\u5E76\u5165\u73B0\u884C ADR \u5E76\u4E00\u5E76\u7EE7\u627F\u65E7 D<n> \u522B\u540D\uFF1BBackground / Goals / R<n> \u9700\u6C42 \u2192 docs/prd.md'
   },
-  { file: "docs/dev.md", plan: '\u6BCF\u4E2A\u5751 \u2192 record gotcha\uFF08\u5E26 --sources\uFF09\uFF1B"\u5173\u952E\u5B9E\u73B0\u51B3\u7B56"\u7C7B \u2192 record decision\uFF1B\u4EE3\u7801\u80FD\u63A8\u51FA\u7684\u8BF4\u660E\u5220\u9664' },
+  { file: "docs/dev.md", plan: "\u5173\u952E\u51B3\u7B56\u3001\u88AB\u5426\u65B9\u6848\u3001\u5B9E\u6D4B\u7ED3\u8BBA\u4E0E\u4EE3\u7801\u53CD\u6620\u4E0D\u51FA\u7684\u5751 \u2192 record \u8FDB docs/adr/\uFF08\u5E26\u65E5\u671F/\u6837\u672C\u6761\u4EF6\u6216 --recheck-when\uFF09\uFF1B\u4EE3\u7801\u80FD\u63A8\u51FA\u7684\u8BF4\u660E\u5220\u9664" },
   { file: "docs/wiki.md", plan: "\u4E0D\u8FC1\u79FB\uFF08\u4EE3\u7801\u80FD\u63A8\u51FA\uFF09\uFF0C\u76F4\u63A5\u5F52\u6863" },
   { file: "docs/repo-wiki.md", plan: "\u4E0D\u8FC1\u79FB\uFF08\u4EE3\u7801\u80FD\u63A8\u51FA\uFF09\uFF0C\u76F4\u63A5\u5F52\u6863" }
 ];
-function hasGeneratedRegion(root, file) {
-  return readFileSync6(join8(root, file), "utf8").includes("<!-- docstrata:begin");
-}
 function legacyFiles(root) {
   const items = [...LEGACY];
-  if (existsSync8(join8(root, INDEX_FILE)) && !hasGeneratedRegion(root, INDEX_FILE)) {
+  if (existsSync8(join8(root, INDEX_FILE)) && !hasValidGeneratedRegion(readFileSync7(join8(root, INDEX_FILE), "utf8"))) {
     items.push({ file: INDEX_FILE, plan: "\u65E7\u683C\u5F0F INDEX\uFF1A\u5F52\u6863\uFF0C\u7531 docstrata index \u91CD\u65B0\u751F\u6210" });
   }
-  return items.filter((i) => existsSync8(join8(root, i.file))).map((i) => ({ ...i, lines: readFileSync6(join8(root, i.file), "utf8").split("\n").length }));
+  return items.filter((i) => existsSync8(join8(root, i.file))).map((i) => ({ ...i, lines: readFileSync7(join8(root, i.file), "utf8").split("\n").length }));
+}
+function hasClaudeImportLine(text) {
+  let fence = false;
+  for (const line of text.split("\n")) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      fence = !fence;
+      continue;
+    }
+    if (!fence && new RegExp(`^\\s*@${AGENTS_FILE.replace(".", "\\.")}\\s*$`).test(line)) return true;
+  }
+  return false;
+}
+function ensureClaudeBridge(root) {
+  const claudePath = join8(root, "CLAUDE.md");
+  try {
+    const st = lstatSync3(claudePath);
+    if (st.isSymbolicLink()) return "\u8DF3\u8FC7 CLAUDE.md\uFF1A\u68C0\u6D4B\u5230\u7B26\u53F7\u94FE\u63A5\uFF0C\u8BF7\u624B\u52A8\u786E\u8BA4\u5176\u6307\u5411 AGENTS.md";
+  } catch {
+  }
+  if (!existsSync8(claudePath)) {
+    writeFileSync4(claudePath, `@${AGENTS_FILE}
+`);
+    return "\u5DF2\u521B\u5EFA CLAUDE.md\uFF08\u6307\u5411 @AGENTS.md\uFF09";
+  }
+  const existing = readFileSync7(claudePath, "utf8");
+  if (hasClaudeImportLine(existing)) return null;
+  writeFileSync4(claudePath, `${existing.trimEnd()}
+
+@${AGENTS_FILE}
+`);
+  return "\u5DF2\u66F4\u65B0 CLAUDE.md\uFF08\u8FFD\u52A0 @AGENTS.md \u5F15\u7528\uFF09";
+}
+function installPreCommitHook(root) {
+  if (!isGitRepo(root)) return null;
+  const hooksCfg = gitHooksPathConfig(root);
+  if (hooksCfg === "/dev/null") {
+    return "\u8DF3\u8FC7 pre-commit \u5B89\u88C5\uFF1A\u5F53\u524D\u4ED3\u5E93 core.hooksPath \u6307\u5411 /dev/null\uFF08\u5DF2\u7981\u7528\u94A9\u5B50\uFF09";
+  }
+  const hookFile = gitPath(root, "hooks/pre-commit");
+  const commonDir = gitCommonDir(root);
+  if (!hookFile || !commonDir) return null;
+  const commonReal = realpathSync2(commonDir);
+  const rootReal = realpathSync2(root);
+  const hookDir = dirname2(hookFile);
+  const hookDirReal = existsSync8(hookDir) ? realpathSync2(hookDir) : hookDir;
+  const hookInRepo = hookDirReal === commonReal || hookDirReal.startsWith(commonReal + sep2) || hookDirReal === rootReal || hookDirReal.startsWith(rootReal + sep2);
+  if (!hookInRepo) {
+    return `\u8DF3\u8FC7 pre-commit \u5B89\u88C5\uFF1Acore.hooksPath \u6307\u5411\u4ED3\u5E93\u5916\u8DEF\u5F84\uFF08${hookFile}\uFF09\uFF0C\u8BF7\u624B\u52A8\u96C6\u6210 \`docstrata check --no-write\``;
+  }
+  mkdirSync3(dirname2(hookFile), { recursive: true });
+  if (!existsSync8(hookFile)) {
+    writeFileSync4(hookFile, `#!/bin/sh
+${HOOK_SNIPPET}
+`);
+    chmodSync(hookFile, 493);
+    return "\u5DF2\u5B89\u88C5 git pre-commit \u94A9\u5B50\uFF08\u63D0\u4EA4\u524D\u81EA\u52A8\u8FD0\u884C docstrata check --no-write\uFF09";
+  }
+  const st = lstatSync3(hookFile);
+  if (st.isSymbolicLink()) return `\u8DF3\u8FC7 pre-commit \u5B89\u88C5\uFF1A${hookFile} \u662F\u7B26\u53F7\u94FE\u63A5\uFF0C\u8BF7\u624B\u52A8\u96C6\u6210 \`docstrata check --no-write\``;
+  const existing = readFileSync7(hookFile, "utf8");
+  if (existing.startsWith("#!") && !SHELL_SHEBANG_RE.test(existing)) {
+    return `\u8DF3\u8FC7 pre-commit \u5B89\u88C5\uFF1A\u73B0\u6709\u94A9\u5B50\u4E0D\u662F POSIX shell \u811A\u672C\uFF08${existing.split("\n")[0]}\uFF09\uFF0C\u8BF7\u624B\u52A8\u8C03\u7528 \`docstrata check --no-write\``;
+  }
+  if ((st.mode & 73) === 0) {
+    return "\u8DF3\u8FC7 pre-commit \u5B89\u88C5\uFF1A\u73B0\u6709\u94A9\u5B50\u6587\u4EF6\u672A\u542F\u7528\u53EF\u6267\u884C\u6743\u9650\uFF0C\u8BF7\u624B\u52A8\u542F\u7528\u5E76\u96C6\u6210 `docstrata check --no-write`";
+  }
+  const start = existing.indexOf(HOOK_BEGIN);
+  const end = existing.indexOf(HOOK_END);
+  let next;
+  if (start !== -1 && end !== -1 && end >= start) {
+    next = existing.slice(0, start) + HOOK_SNIPPET + existing.slice(end + HOOK_END.length);
+  } else if (existing.startsWith("#!")) {
+    const nl = existing.indexOf("\n");
+    const shebang = nl === -1 ? existing : existing.slice(0, nl);
+    const rest = nl === -1 ? "" : existing.slice(nl + 1);
+    next = `${shebang}
+${HOOK_SNIPPET}
+${rest}`;
+  } else {
+    next = `#!/bin/sh
+${HOOK_SNIPPET}
+${existing}`;
+  }
+  if (next === existing) return null;
+  writeFileSync4(hookFile, next);
+  return "\u5DF2\u66F4\u65B0 git pre-commit \u94A9\u5B50\uFF08\u4FDD\u7559\u539F\u6709\u94A9\u5B50\u903B\u8F91\u4E0E\u6743\u9650\uFF09";
 }
 function init(root) {
   const lines = [];
   lines.push(writeDefaultConfig(root) ? "\u5DF2\u521B\u5EFA .docstrata/config.json" : ".docstrata/config.json \u5DF2\u5B58\u5728");
   const legacy = legacyFiles(root);
-  if (legacy.length === 0) {
-    lines.push(...changedLine(rebuildIndexes(root, loadEntries(root))));
-    lines.push("\u521D\u59CB\u5316\u5B8C\u6210\u3002\u4E4B\u540E\u7528\u6237\u62CD\u677F\u6216\u8E29\u5751\u65F6\u8FD0\u884C docstrata record\u3002");
+  const gotchas = legacyGotchaFiles(root);
+  lines.push(...changedLine(rebuildIndexes(root, loadEntries(root), { ensureAgents: true, skipLegacyIndex: true })));
+  const claudeMsg = ensureClaudeBridge(root);
+  if (claudeMsg) lines.push(claudeMsg);
+  const hookMsg = installPreCommitHook(root);
+  if (hookMsg) lines.push(hookMsg);
+  const unsorted = scanDocsGovernance(root).filter((d) => d.status !== "ok" && !legacy.some((l) => l.file === d.file));
+  if (legacy.length === 0 && gotchas.length === 0 && unsorted.length === 0) {
+    lines.push("\u521D\u59CB\u5316\u5B8C\u6210\u3002\u4E4B\u540E\u62CD\u677F\u53D6\u820D\u3001\u5F97\u51FA\u5B9E\u6D4B\u7ED3\u8BBA\u6216\u8E29\u5751\u65F6\u5F53\u573A\u8FD0\u884C docstrata record\u3002");
     return { out: lines.join("\n"), code: 0 };
   }
-  const config = loadConfig(root);
-  const total = legacy.reduce((n, i) => n + i.lines, 0);
-  const summary = legacy.map((i) => `${i.file}\uFF08${i.lines} \u884C\uFF09`).join("\u3001");
-  if (legacy.length <= config.autoMigrateMaxFiles && total <= config.autoMigrateMaxLines) {
-    lines.push(`\u68C0\u6D4B\u5230\u65E7 context\uFF1A${summary}\u3002\u89C4\u6A21\u5C0F\uFF0C\u73B0\u5728\u8F6C\u6362\uFF1A`, migratePlan(legacy));
-  } else {
-    lines.push(
-      `\u68C0\u6D4B\u5230\u65E7 context\uFF1A${summary}\uFF0C\u5171 ${total} \u884C\uFF0C\u8D85\u8FC7\u81EA\u52A8\u8F6C\u6362\u4E0A\u9650\uFF08${config.autoMigrateMaxFiles} \u4E2A\u6587\u4EF6 / ${config.autoMigrateMaxLines} \u884C\uFF09\u3002`,
-      "\u5148\u5411\u7528\u6237\u8BF4\u660E\u89C4\u6A21\u5E76\u786E\u8BA4\uFF0C\u518D\u8FD0\u884C docstrata migrate \u67E5\u770B\u9010\u6587\u4EF6\u8BA1\u5212\u3002"
-    );
+  if (legacy.length > 0) {
+    const config = loadConfig(root);
+    const total = legacy.reduce((n, i) => n + i.lines, 0);
+    const summary = legacy.map((i) => `${i.file}\uFF08${i.lines} \u884C\uFF09`).join("\u3001");
+    if (legacy.length <= config.autoMigrateMaxFiles && total <= config.autoMigrateMaxLines) {
+      lines.push(`\u68C0\u6D4B\u5230\u65E7 context\uFF1A${summary}\u3002\u89C4\u6A21\u5C0F\uFF0C\u53EF\u7ACB\u5373\u6309\u8BA1\u5212\u8F6C\u6362\uFF1A`, migratePlan(legacy));
+    } else {
+      lines.push(
+        `\u68C0\u6D4B\u5230\u65E7 context\uFF1A${summary}\uFF0C\u5171 ${total} \u884C\uFF0C\u8D85\u8FC7\u81EA\u52A8\u8F6C\u6362\u4E0A\u9650\uFF08${config.autoMigrateMaxFiles} \u4E2A\u6587\u4EF6 / ${config.autoMigrateMaxLines} \u884C\uFF09\u3002`,
+        "\u5148\u5411\u7528\u6237\u8BF4\u660E\u89C4\u6A21\u5E76\u786E\u8BA4\uFF0C\u518D\u8FD0\u884C docstrata migrate \u67E5\u770B\u9010\u6587\u4EF6\u8BA1\u5212\u3002"
+      );
+    }
+  }
+  if (gotchas.length > 0) {
+    lines.push(`\u68C0\u6D4B\u5230\u65E7\u76EE\u5F55 docs/gotchas/\uFF08${gotchas.length} \u6761\uFF09\uFF1A\u8BF7\u5E76\u5165 docs/adr/ \u540E\u5220\u9664 docs/gotchas/\u3002`);
+  }
+  if (unsorted.length > 0) {
+    lines.push(`\u68C0\u6D4B\u5230 ${unsorted.length} \u4EFD\u5F85\u5F52\u7C7B\u6216\u9700\u4E2D\u6587\u547D\u540D\u7684\u6587\u6863\uFF1A\u8FD0\u884C docstrata docs \u67E5\u770B\u76D8\u70B9\u6E05\u5355\u3002`);
   }
   return { out: lines.join("\n"), code: 0 };
 }
 function migratePlan(legacy) {
   return [
     ...legacy.map((i, n) => `${n + 1}. ${i.file}\uFF08${i.lines} \u884C\uFF09\uFF1A${i.plan}`),
-    "\u62C6\u5206\u65B9\u6CD5\u89C1 docstrata skill \u7684 references/migrate.md\u3002\u6BCF\u4E2A\u8981\u62C6\u5206\u7684\u6587\u4EF6\u5148\u8FD0\u884C docstrata migrate --ledger <\u6587\u4EF6> \u751F\u6210\u53F0\u8D26\uFF0C\u62C6\u5206\u65F6\u9010\u884C\u586B\u53BB\u5411\uFF0C\u5904\u7406\u5B8C\u8FD0\u884C docstrata migrate --archive <\u6587\u4EF6>\uFF0C\u5168\u90E8\u5B8C\u6210\u540E\u8FD0\u884C docstrata check\u3002"
+    "\u9010\u8282\u62C6\u5206\u65B9\u6CD5\u89C1 docstrata skill \u7684 references/migrate.md\u3002\u5148\u8FD0\u884C docstrata migrate --ledger <\u6587\u4EF6> \u751F\u6210\u53F0\u8D26\uFF0C\u9010\u8282\u62C6\u5206\u5E76\u586B\u53BB\u5411\uFF0C\u5B8C\u6210\u540E\u8FD0\u884C docstrata migrate --archive <\u6587\u4EF6> \u6821\u9A8C\u786C\u6570\u636E\u5E76\u5F52\u6863\uFF0C\u6700\u540E\u8FD0\u884C docstrata check\u3002"
   ].join("\n");
 }
 function migrate(root, archive, force) {
@@ -995,29 +1586,30 @@ function migrate(root, archive, force) {
   if (archive.length === 0) {
     const legacy = legacyFiles(root);
     if (legacy.length === 0) return { out: "\u6CA1\u6709\u9700\u8981\u8FC1\u79FB\u7684\u65E7 context\u3002", code: 0 };
-    return { out: `\u8FC1\u79FB\u8BA1\u5212\uFF08\u9010\u6587\u4EF6\u6267\u884C\uFF09\uFF1A
+    return { out: `\u8FC1\u79FB\u8BA1\u5212\uFF08\u9010\u6587\u4EF6\u3001\u9010\u8282\u6267\u884C\uFF09\uFF1A
 ${migratePlan(legacy)}`, code: 0 };
   }
   const entries = loadEntries(root);
-  const aliases = new Set(entries.flatMap((e) => e.aliases.map((a) => a.toUpperCase())));
+  const activeEntries = entries.filter((e) => ACTIVE_STATUSES.has(e.status));
+  const aliases = new Set(activeEntries.flatMap((e) => [e.id.toUpperCase(), ...e.aliases.map((a) => normalizeRef(a).toUpperCase())]));
   const checks = archive.map((file) => {
     if (!existsSync8(join8(root, file))) throw new UserError(`\u6587\u4EF6\u4E0D\u5B58\u5728\uFF1A${file}`);
-    const ids = [...readFileSync6(join8(root, file), "utf8").matchAll(/^#{2,4}\s+(D\d+)\b/gm)].map((m) => m[1].toUpperCase());
+    const ids = [...readFileSync7(join8(root, file), "utf8").matchAll(/^#{2,4}\s+(D\d+)\b/gm)].map((m) => m[1].toUpperCase());
     const missing = [...new Set(ids)].filter((id) => !aliases.has(id));
     const refs = file === INDEX_FILE ? [] : referencesTo(root, file, archive);
     const refList = refs.slice(0, REF_LIST_MAX).map((r) => `  ${r.file}:${r.line}  ${r.text.slice(0, 80)}`);
     if (refs.length > REF_LIST_MAX) refList.push(`  \u53E6\u6709 ${refs.length - REF_LIST_MAX} \u5904`);
-    return { file, ids, missing, refs, refList, ledger: ledgerProblems(root, file, entries) };
+    return { file, ids, missing, refs, refList, ledger: ledgerProblems(root, file, entries, archive) };
   });
   const problems = [];
   for (const { file, missing, refs, refList, ledger } of checks) {
     problems.push(...ledger);
-    if (missing.length) problems.push(`${file} \u91CC\u8FD9\u4E9B\u51B3\u7B56\u8FD8\u6CA1\u6709\u5BF9\u5E94\u6761\u76EE\uFF08\u6309\u522B\u540D\u5339\u914D\uFF09\uFF1A${missing.join("\u3001")}\u3002\u8865\u5F55\u540E\u518D\u5F52\u6863\u3002`);
+    if (missing.length) problems.push(`${file} \u91CC\u8FD9\u4E9B\u51B3\u7B56\u8FD8\u6CA1\u6709\u5BF9\u5E94\u6709\u6548\u6761\u76EE\uFF08\u6309\u522B\u540D\u5339\u914D\uFF09\uFF1A${missing.join("\u3001")}\u3002\u8865\u5F55\u6216\u7EE7\u627F\u522B\u540D\u540E\u518D\u5F52\u6863\u3002`);
     if (refs.length) {
       problems.push(
         `${file} \u5F52\u6863\u540E\uFF0C\u8FD9\u4E9B\u4F4D\u7F6E\u7684\u5F15\u7528\u4F1A\u5931\u6548\uFF1A`,
         ...refList,
-        `\u9010\u5904\u6539\u4E3A\u6307\u5411\u5BF9\u5E94\u6761\u76EE\uFF0C\u6216\u6307\u5411\u5F52\u6863\u8DEF\u5F84 docs/archive/${basename3(file)}\uFF0C\u518D\u5F52\u6863\u3002`
+        `\u9010\u5904\u6539\u4E3A\u6307\u5411\u5BF9\u5E94\u6761\u76EE\uFF0C\u6216\u6307\u5411\u5F52\u6863\u8DEF\u5F84 docs/archive/${basename4(file)}\uFF0C\u518D\u5F52\u6863\u3002`
       );
     }
   }
@@ -1025,7 +1617,7 @@ ${migratePlan(legacy)}`, code: 0 };
   const lines = [];
   for (const { file, ids, missing, refs, refList, ledger } of checks) {
     mkdirSync3(join8(root, "docs/archive"), { recursive: true });
-    let target = `docs/archive/${basename3(file)}`;
+    let target = `docs/archive/${basename4(file)}`;
     if (existsSync8(join8(root, target))) target = target.replace(/\.md$/, `-${today()}.md`);
     if (isGitRepo(root) && isTracked(root, file)) gitMove(root, file, target);
     else renameSync(join8(root, file), join8(root, target));
@@ -1039,18 +1631,18 @@ ${migratePlan(legacy)}`, code: 0 };
   lines.push(...changedLine(rebuildIndexes(root, loadEntries(root))));
   return { out: lines.join("\n"), code: 0 };
 }
-function ledgerProblems(root, file, entries) {
+function ledgerProblems(root, file, entries, batch) {
   if (!needsLedger(file)) return [];
   const path = ledgerPath(file);
   if (!existsSync8(join8(root, path))) return [`${file} \u6CA1\u6709\u8FC1\u79FB\u53F0\u8D26\uFF1A\u8FD0\u884C docstrata migrate --ledger ${file}\uFF0C\u62C6\u5206\u65F6\u9010\u884C\u586B\u53BB\u5411\u3002`];
-  const r = checkLedger(root, file, readFileSync6(join8(root, path), "utf8"), entries);
+  const r = checkLedger(root, file, readFileSync7(join8(root, path), "utf8"), entries, batch);
   const out = [];
   if (r.unfilled.length) {
     const shown = r.unfilled.slice(0, REF_LIST_MAX).join("\u3001");
     out.push(`${path} \u6709 ${r.unfilled.length}/${r.total} \u4E2A\u5355\u5143\u672A\u586B\u53BB\u5411\uFF1A${shown}${r.unfilled.length > REF_LIST_MAX ? "\u2026" : ""}`);
   }
   if (r.invalid.length) {
-    out.push(`${path} \u6709 ${r.invalid.length} \u4E2A\u65E0\u6548\u53BB\u5411\uFF1A`, ...r.invalid.slice(0, REF_LIST_MAX).map((s) => `  ${s}`));
+    out.push(`${path} \u6709 ${r.invalid.length} \u4E2A\u95EE\u9898\uFF1A`, ...r.invalid.slice(0, REF_LIST_MAX).map((s) => `  ${s}`));
   }
   return out;
 }
@@ -1064,25 +1656,19 @@ function migrateLedger(root, files) {
     if (!needsLedger(file)) lines.push(`${file} \u4E0D\u8FC1\u79FB\u5185\u5BB9\uFF0C\u76F4\u63A5 --archive\uFF0C\u4E0D\u9700\u8981\u53F0\u8D26\u3002`);
     else if (existsSync8(join8(root, path))) lines.push(`\u53F0\u8D26\u5DF2\u5B58\u5728\uFF0C\u672A\u8986\u76D6\uFF1A${path}`);
     else {
-      const text = readFileSync6(join8(root, file), "utf8");
+      const text = readFileSync7(join8(root, file), "utf8");
       mkdirSync3(join8(root, "docs/archive"), { recursive: true });
       writeFileSync4(join8(root, path), renderLedger(file, text));
-      lines.push(`\u5DF2\u751F\u6210\u53F0\u8D26 ${path}\uFF08${units(text).length} \u4E2A\u5355\u5143\uFF09\u3002\u62C6\u5206\u65F6\u9010\u884C\u586B\u53BB\u5411\uFF0C\u586B\u5B8C\u518D --archive\u3002`);
+      lines.push(`\u5DF2\u751F\u6210\u53F0\u8D26 ${path}\uFF08${units(text).length} \u4E2A\u5355\u5143\uFF09\u3002\u9010\u8282\u62C6\u5206\u5E76\u586B\u53BB\u5411\uFF0C\u586B\u5B8C\u518D --archive\u3002`);
     }
   }
   return { out: lines.join("\n"), code: 0 };
 }
 
 // src/hooks.ts
-import { createHash as createHash2 } from "node:crypto";
-import { existsSync as existsSync9, readFileSync as readFileSync7, writeFileSync as writeFileSync5 } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync as existsSync9, readFileSync as readFileSync8, writeFileSync as writeFileSync5 } from "node:fs";
 import { join as join9 } from "node:path";
-var INJECT_MAX = 9e3;
-var RULE = [
-  "\u89C4\u5219\uFF1A\u7528\u6237\u62CD\u677F\u4E00\u4E2A\u53D6\u820D\u3001\u6216\u4F60\u8E29\u5230\u4E00\u4E2A\u4EE3\u7801\u91CC\u770B\u4E0D\u51FA\u6765\u7684\u5751\u65F6\uFF0C\u5F53\u573A\u8FD0\u884C",
-  '`docstrata record decision|gotcha --title "<\u6807\u9898>" --sources "<glob>"`\uFF0C\u6B63\u6587\u4ECE stdin \u4F20\u5165\uFF08\u5199\u6CD5\u89C1 docstrata skill\uFF09\u3002',
-  "\u6539\u52A8\u67D0\u6761\u76EE sources \u8986\u76D6\u7684\u4EE3\u7801\u540E\u590D\u6838\u8BE5\u6761\u76EE\uFF1A\u4ECD\u6210\u7ACB\u8FD0\u884C `docstrata verify <id>`\uFF1B\u6574\u6761\u4E0D\u6210\u7ACB\u7528 `record --supersedes <id>` \u5199\u65B0\u6761\u76EE\u53D6\u4EE3\uFF1B\u53EA\u6709\u90E8\u5206\u4E0D\u6210\u7ACB\u65F6\u76F4\u63A5\u6539\u5199\u8BE5\u6761\u76EE\u6B63\u6587\uFF0C\u5199\u660E\u4FEE\u8BA2\u7406\u7531\uFF0C\u518D verify\u3002"
-].join("\n");
 function projectRoot(input) {
   const cwd = input.cwd || process.cwd();
   const root = repoRoot(cwd) ?? cwd;
@@ -1094,7 +1680,11 @@ function statePath(root, sessionId) {
 function loadState(file) {
   if (!existsSync9(file)) return null;
   try {
-    return JSON.parse(readFileSync7(file, "utf8"));
+    const raw = JSON.parse(readFileSync8(file, "utf8"));
+    if (!raw || typeof raw !== "object" || !raw.entryBodies || typeof raw.entryBodies !== "object" || Array.isArray(raw.entryBodies) || typeof raw.checkedHuman !== "number" || !Number.isFinite(raw.checkedHuman)) {
+      return null;
+    }
+    return { entryBodies: raw.entryBodies, checkedHuman: raw.checkedHuman };
   } catch {
     return null;
   }
@@ -1127,7 +1717,7 @@ function readTranscript(transcriptPath) {
   let reply = "";
   let prevReply = "";
   let askedTool = false;
-  for (const line of readFileSync7(transcriptPath, "utf8").split("\n")) {
+  for (const line of readFileSync8(transcriptPath, "utf8").split("\n")) {
     if (!line.includes('"user"') && !line.includes('"assistant"')) continue;
     let o;
     try {
@@ -1155,32 +1745,7 @@ function readTranscript(transcriptPath) {
   return summary;
 }
 function entryBodies(entries) {
-  return Object.fromEntries(entries.map((e) => [e.id, createHash2("sha1").update(e.body).digest("hex").slice(0, 12)]));
-}
-function initialState(root, entries, stale, input) {
-  return {
-    startHead: headCommit(root),
-    startStale: stale,
-    notified: [],
-    entryBodies: entryBodies(entries),
-    checkedHuman: readTranscript(input.transcript_path).humans
-  };
-}
-function sessionStart(input) {
-  const root = projectRoot(input);
-  if (!root) return "";
-  const entries = loadEntries(root);
-  const inGit = isGitRepo(root);
-  const stale = idsWith(freshnessMap(root, entries, inGit), "stale");
-  const file = statePath(root, input.session_id ?? "unknown");
-  if (!loadState(file)) saveState(file, initialState(root, entries, stale, input));
-  const parts = ["[docstrata] \u672C\u9879\u76EE\u7528 docstrata \u7BA1\u7406\u51B3\u7B56\u4E0E\u8E29\u5751\u3002", RULE];
-  if (stale.length) parts.push(`\u8FC7\u671F\u5F85\u590D\u6838\uFF1A${stale.join("\u3001")}\uFF08\u8FD0\u884C \`docstrata check\` \u67E5\u770B\u8BE6\u60C5\uFF09\u3002`);
-  const index2 = readIndex(root);
-  if (index2) parts.push("\u4EE5\u4E0B\u662F docs/INDEX.md\uFF1A", compactIndex(index2));
-  const out = parts.join("\n\n");
-  return out.length > INJECT_MAX ? `${out.slice(0, INJECT_MAX)}
-\u2026\uFF08INDEX \u8FC7\u957F\u88AB\u622A\u65AD\uFF0C\u5B8C\u6574\u5185\u5BB9\u89C1 docs/INDEX.md\uFF09` : out;
+  return Object.fromEntries(entries.map((e) => [e.id, createHash("sha1").update(e.body).digest("hex").slice(0, 12)]));
 }
 function stop(input) {
   if (input.agent_id) return null;
@@ -1189,68 +1754,47 @@ function stop(input) {
   const config = loadConfig(root);
   if (config.stopHook === "off") return null;
   const entries = loadEntries(root);
-  const inGit = isGitRepo(root);
-  const stale = idsWith(freshnessMap(root, entries, inGit), "stale");
   const file = statePath(root, input.session_id ?? "unknown");
+  const bodies = entryBodies(entries);
+  const { humans, decisionMoment } = readTranscript(input.transcript_path);
   const state = loadState(file);
   if (!state) {
-    saveState(file, initialState(root, entries, stale, input));
+    saveState(file, { entryBodies: bodies, checkedHuman: humans });
     return null;
   }
-  const { humans, decisionMoment } = readTranscript(input.transcript_path);
-  const bodies = entryBodies(entries);
-  const before = state.entryBodies ?? {};
-  const recorded = Object.entries(bodies).some(([id, hash]) => before[id] !== hash);
+  const recorded = Object.entries(bodies).some(([id, hash]) => state.entryBodies[id] !== hash);
   const askRecord = decisionMoment && humans !== state.checkedHuman && !recorded;
   state.entryBodies = bodies;
   state.checkedHuman = humans;
-  if (input.stop_hook_active) {
-    saveState(file, state);
-    return null;
-  }
-  const newlyStale = stale.filter((id) => !state.startStale.includes(id) && !state.notified.includes(id));
-  const items = [];
-  if (newlyStale.length) {
-    const list2 = entries.filter((e) => newlyStale.includes(e.id)).map((e) => `${e.id} ${e.title}\uFF08${e.file}\uFF09`);
-    items.push(
-      `\u672C\u4F1A\u8BDD\u7684\u6539\u52A8\u8BA9\u8FD9\u4E9B\u6761\u76EE\u8FC7\u671F\uFF1A${list2.join("\uFF1B")}\u3002\u9010\u6761\u6253\u5F00\u590D\u6838\uFF1A\u4ECD\u6210\u7ACB\u8FD0\u884C \`docstrata verify <id>\`\uFF1B\u4E0D\u6210\u7ACB\u7528 \`docstrata record ... --supersedes <id>\` \u5199\u65B0\u6761\u76EE\u53D6\u4EE3\uFF1B\u53EA\u6709\u90E8\u5206\u4E0D\u6210\u7ACB\u65F6\u76F4\u63A5\u6539\u5199\u6761\u76EE\u6B63\u6587\uFF0C\u5199\u660E\u4FEE\u8BA2\u7406\u7531\uFF0C\u518D verify\u3002`
-    );
-    state.notified.push(...newlyStale);
-  }
-  if (askRecord) {
-    items.push(
-      "\u4F60\u4E0A\u4E00\u8F6E\u8BF7\u7528\u6237\u505A\u4E86\u9009\u62E9\uFF0C\u7528\u6237\u5DF2\u56DE\u7B54\uFF0C\u672C\u8F6E\u6CA1\u6709\u65B0\u589E\u6761\u76EE\u3002\u7528\u6237\u7684\u56DE\u7B54\u82E5\u5B9A\u4E0B\u4E86\u4E00\u4E2A\u53D6\u820D\uFF0C\u7528 `docstrata record decision` \u8BB0\u4E0B\uFF08\u542B\u88AB\u5426\u65B9\u6848\uFF09\uFF0C\u53EA\u6539\u4E86\u5DF2\u6709\u51B3\u7B56\u7684\u4E00\u90E8\u5206\u65F6\u76F4\u63A5\u6539\u5199\u90A3\u6761\u6B63\u6587\uFF1B\u82E5\u53EA\u662F\u540C\u610F\u6267\u884C\u3001\u6216\u8FD8\u6CA1\u5B9A\uFF0C\u76F4\u63A5\u7ED3\u675F\uFF0C\u4E0D\u5FC5\u8BF4\u660E\u3002"
-    );
-  }
   saveState(file, state);
-  if (items.length === 0) return null;
-  const reason = ["[docstrata] \u7ED3\u675F\u524D\u5904\u7406\uFF1A", ...items.map((s, i) => `${i + 1}. ${s}`)].join("\n");
+  if (input.stop_hook_active || !askRecord) return null;
+  const reason = "[docstrata] \u4E0A\u4E00\u8F6E\u8BF7\u7528\u6237\u505A\u4E86\u9009\u62E9\uFF0C\u7528\u6237\u5DF2\u7ECF\u56DE\u7B54\uFF0C\u672C\u8F6E\u8FD8\u6CA1\u6709\u65B0\u589E\u6216\u6539\u5199 ADR\u3002\u5982\u679C\u5B9A\u4E0B\u4E86\u5173\u952E\u4E14\u4EE3\u7801\u91CC\u770B\u4E0D\u51FA\u6765\u7684\u53D6\u820D\uFF0C\u8FD0\u884C `docstrata record` \u8BB0\u8FDB `docs/adr/`\uFF1B\u5982\u679C\u53EA\u662F\u5C40\u90E8\u8C03\u6574\u5DF2\u6709\u7ED3\u8BBA\uFF0C\u76F4\u63A5\u6539\u5199\u539F ADR \u6B63\u6587\uFF1B\u5982\u679C\u8FD8\u6CA1\u5B9A\u4E0B\u6765\uFF0C\u76F4\u63A5\u7ED3\u675F\u5373\u53EF\u3002";
   if (config.stopHook === "report") return { systemMessage: reason };
-  if (newlyStale.length) return { decision: "block", reason };
-  return { hookSpecificOutput: { hookEventName: "Stop", additionalContext: reason } };
+  return { decision: "block", reason };
 }
 
 // src/cli.ts
-var HELP = `docstrata \u2014 \u9879\u76EE\u7EA7 context \u7BA1\u7406\uFF1A\u51B3\u7B56\u4E0E\u8E29\u5751\u4E00\u6761\u4E00\u4E2A\u6587\u4EF6\uFF0C\u7531\u786E\u5B9A\u6027\u68C0\u67E5\u4FDD\u6301\u65B0\u9C9C\u3002
+var HELP = `docstrata \u2014 \u7BA1\u7406\u968F\u4ED3\u5E93\u8D70\u7684\u9879\u76EE\u4E0A\u4E0B\u6587\uFF1A\u8BB0\u5F55 ADR\u3001\u540C\u6B65 AGENTS.md \u5165\u53E3\u3001\u68C0\u67E5 docs/ \u76EE\u5F55\u4E0E\u6587\u4EF6\u540D\u3002
 
-agent \u65E5\u5E38\uFF1A
-  record decision|gotcha --title "<\u6807\u9898>" [--sources "<glob>"] [--supersedes <id>] [--alias <\u65E7\u7F16\u53F7>]
-                         \u6B63\u6587\u4ECE stdin \u4F20\u5165\uFF1B--supersedes \u6574\u6761\u53D6\u4EE3\u3002\u53EA\u63A8\u7FFB\u4E00\u90E8\u5206\u65F6\u76F4\u63A5\u6539\u65E7\u6761\u76EE\u6B63\u6587
-  verify <id>... [--sources "<glob>"]    \u590D\u6838\u8FC7\u671F\u6761\u76EE\u540E\u5237\u65B0\u6838\u5B9E\u8BB0\u5F55
+\u65E5\u5E38\u8BB0\u5F55\uFF1A
+  record --title "<\u7ED3\u8BBA\u6807\u9898>" [--sources "<glob>"] [--recheck-when "<\u91CD\u67E5\u6761\u4EF6>"] [--supersedes <id>] [--alias <\u65E7\u7F16\u53F7>]
+                         \u6B63\u6587\u4ECE stdin \u4F20\u5165\uFF1B--supersedes \u5199\u65B0 ADR\u3001\u7EE7\u627F\u65E7\u522B\u540D\u5E76\u5220\u9664\u65E7\u6587\u4EF6
 
-\u7528\u6237\u5076\u5C14\uFF1A
-  init                     \u521D\u59CB\u5316\uFF0C\u68C0\u6D4B\u65E7 context
-  check [--json]           \u6821\u9A8C\u6761\u76EE\u3001\u8FC7\u671F\u68C0\u6D4B\u3001\u5199\u4F5C lint\uFF0C\u5E76\u91CD\u5EFA\u7D22\u5F15
-  index                    \u91CD\u5EFA docs/INDEX.md \u4E0E\u6761\u76EE\u76EE\u5F55 README
+\u521D\u59CB\u5316\u4E0E\u68C0\u67E5\uFF1A
+  init                   \u521D\u59CB\u5316\u914D\u7F6E\u3001AGENTS.md \u548C CLAUDE.md \u5165\u53E3\uFF0C\u4EE5\u53CA git pre-commit \u94A9\u5B50
+  check [--json] [--no-write]
+                         \u68C0\u67E5\u6761\u76EE\u3001\u5B9E\u9A8C\u6761\u4EF6\u3001\u65AD\u94FE\u3001\u5165\u53E3\u548C docs/ \u76EE\u5F55\u547D\u540D\uFF1B--no-write \u4E3A\u53EA\u8BFB\u6A21\u5F0F\uFF0C\u4F9B pre-commit \u4F7F\u7528
+  docs [--json]          \u53EA\u8BFB\u76D8\u70B9 docs/ \u4E0B\u5F85\u6574\u7406\u6216\u7F3A\u5C11\u4E2D\u6587\u540D\u7684\u6587\u6863
+  index                  \u91CD\u5EFA docs/INDEX.md\u3001docs/adr/README.md \u548C AGENTS.md \u6258\u7BA1\u533A
   migrate [--ledger <\u6587\u4EF6>...] [--archive <\u6587\u4EF6>...] [--force]
-                           \u65E7 context \u8FC1\u79FB\u8BA1\u5212 / \u751F\u6210\u8FC1\u79FB\u53F0\u8D26 / \u6821\u9A8C\u53F0\u8D26\u540E\u5F52\u6863
+                         \u65E7\u6587\u6863\u8FC1\u79FB\u8BA1\u5212\u3001\u751F\u6210\u53F0\u8D26\uFF0C\u4EE5\u53CA\u6821\u9A8C\u786C\u6570\u636E\u548C\u5F15\u7528\u540E\u5F52\u6863
 
-hooks \u8C03\u7528\uFF1A
-  hook session-start|stop  \u8BFB Claude Code hook \u7684 stdin JSON
+\u53EF\u9009 hook\uFF08\u9ED8\u8BA4\u5173\u95ED\uFF0C\u89C1 .docstrata/config.json \u7684 stopHook\uFF09\uFF1A
+  hook stop              \u8BFB\u53D6 Claude Code Stop hook \u7684 stdin JSON
 
 \u901A\u7528\u53C2\u6570\uFF1A
-  --cwd <\u76EE\u5F55>             \u5728\u6307\u5B9A\u76EE\u5F55\u6240\u5728\u7684\u9879\u76EE\u4E0A\u6267\u884C\uFF08\u9ED8\u8BA4\u5F53\u524D\u76EE\u5F55\uFF09`;
-var BOOLEAN_FLAGS = /* @__PURE__ */ new Set(["json", "force", "help"]);
+  --cwd <\u76EE\u5F55>           \u5728\u6307\u5B9A\u76EE\u5F55\u6240\u5728\u7684\u9879\u76EE\u4E0A\u8FD0\u884C\uFF08\u9ED8\u8BA4\u5F53\u524D\u76EE\u5F55\uFF09`;
+var BOOLEAN_FLAGS = /* @__PURE__ */ new Set(["json", "force", "help", "no-write"]);
 function parseArgs(argv) {
   const positional = [];
   const flags = /* @__PURE__ */ new Map();
@@ -1263,7 +1807,13 @@ function parseArgs(argv) {
     const eq = a.indexOf("=");
     const name = eq === -1 ? a.slice(2) : a.slice(2, eq);
     let value = eq === -1 ? void 0 : a.slice(eq + 1);
-    if (value === void 0 && !BOOLEAN_FLAGS.has(name)) value = argv[++i] ?? "";
+    if (value === void 0 && !BOOLEAN_FLAGS.has(name)) {
+      const next = argv[i + 1];
+      if (next === void 0 || next.startsWith("--")) {
+        throw new UserError(`\u9009\u9879 --${name} \u7F3A\u5C11\u53C2\u6570\u503C\uFF08\u5982\u9700\u4F20\u4EE5 -- \u5F00\u5934\u7684\u503C\u8BF7\u7528 --${name}=<\u503C>\uFF09`);
+      }
+      value = argv[++i];
+    }
     flags.set(name, [...flags.get(name) ?? [], value ?? "true"]);
   }
   return { positional, flags };
@@ -1277,7 +1827,7 @@ function one(args, name) {
 function readStdin() {
   if (process.stdin.isTTY) return "";
   try {
-    return readFileSync8(0, "utf8");
+    return readFileSync9(0, "utf8");
   } catch {
     return "";
   }
@@ -1286,14 +1836,11 @@ function runHook(event) {
   try {
     const raw = readStdin();
     const input = raw.trim() ? JSON.parse(raw) : {};
-    if (event === "session-start") {
-      const out = sessionStart(input);
-      if (out) process.stdout.write(out + "\n");
-    } else if (event === "stop") {
+    if (event === "stop") {
       const result = stop(input);
       if (result) process.stdout.write(JSON.stringify(result) + "\n");
     } else {
-      process.stderr.write(`docstrata: \u672A\u77E5 hook \u4E8B\u4EF6 ${event}
+      process.stderr.write(`docstrata: \u672A\u77E5\u6216\u5DF2\u505C\u7528\u7684 hook \u4E8B\u4EF6 ${event}
 `);
     }
   } catch (e) {
@@ -1318,15 +1865,16 @@ function main(argv) {
         title: one(args, "title"),
         body: readStdin(),
         sources: list(args, "sources"),
+        recheckWhen: one(args, "recheck-when"),
         supersedes: list(args, "supersedes"),
         aliases: list(args, "alias"),
         slug: one(args, "slug"),
         status: one(args, "status")
       });
-    case "verify":
-      return verify(root, rest, list(args, "sources"));
     case "check":
-      return check(root, args.flags.has("json"));
+      return check(root, args.flags.has("json"), args.flags.has("no-write"));
+    case "docs":
+      return docs(root, args.flags.has("json"));
     case "index":
       return index(root);
     case "init":
@@ -1347,7 +1895,7 @@ try {
     process.exitCode = result.code;
   }
 } catch (e) {
-  if (e instanceof UserError) {
+  if (e instanceof UserError || e instanceof ConfigError) {
     process.stderr.write(`docstrata: ${e.message}
 `);
     process.exitCode = 2;

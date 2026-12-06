@@ -9,7 +9,6 @@ function rules(repo: Repo): string[] {
 test('写作 lint：非标准标注、旧标注、开放列举、模糊词、虚化动词', () => {
   const repo = new Repo();
   const r = repo.record(
-    'decision',
     'A',
     [
       '结论 [实测]。',
@@ -28,7 +27,6 @@ test('写作 lint：非标准标注、旧标注、开放列举、模糊词、虚
 test('写作 lint：合规写法不报', () => {
   const repo = new Repo();
   repo.record(
-    'decision',
     'A',
     [
       '选 Postgres [推断]：负载可能翻倍 [推断]。',
@@ -38,22 +36,21 @@ test('写作 lint：合规写法不报', () => {
       '```',
     ].join('\n'),
   );
-  // [过期] 是手写文档里的合法标注；条目里的 [过期] 由 stale-note 另行处理。
   repo.write('docs/prd.md', '# PRD\n\n旧接口 [过期] 见 ADR-0002。\n');
   assert.deepEqual(rules(repo), []);
 });
 
 test('写作 lint：含"等"的词不误报开放列举；行号对应文件实际行', () => {
   const repo = new Repo();
-  repo.record('decision', 'A', '第一段。\n\n已验证大报告、幂等 upsert、投影与相等比较。\n\n支持 A、B 等。');
+  repo.record('A', '第一段。\n\n已验证大报告、幂等 upsert、投影与相等比较。\n\n支持 A、B 等。');
   const warnings = JSON.parse(repo.run(['check', '--json']).stdout).warnings;
   assert.equal(warnings.length, 1, JSON.stringify(warnings));
   const lines = repo.read('docs/adr/0001-a.md').split('\n');
   assert.equal(lines[warnings[0].line - 1], '支持 A、B 等。');
 });
 
-test('写作 lint：正文超长给出 length 提示', () => {
+test('写作 lint：正文超过 40 行给出 length 提示', () => {
   const repo = new Repo();
-  repo.record('gotcha', 'G', Array.from({ length: 35 }, (_, i) => `第 ${i} 行。`).join('\n'));
+  repo.record('G', Array.from({ length: 45 }, (_, i) => `第 ${i} 行。`).join('\n'));
   assert.ok(rules(repo).includes('length'));
 });

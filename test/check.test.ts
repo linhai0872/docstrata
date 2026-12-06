@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict';
+import { chmodSync, existsSync, unlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { Repo } from './helpers.ts';
+
+function checkJson(repo: Repo, ...extra: string[]): { code: number; data: any } {
+  const r = repo.run(['check', '--json', ...extra]);
+  return { code: r.code, data: JSON.parse(r.stdout) };
+}
+
+test('check 阻断：实测断言在同段缺少测试条件且无 recheck-when 报错，补上后通过', () => {
+  const repo = new Repo();
+  // 第二段有年份但与第一段实测无关 → 依然报错
+  repo.record('不用 Hunter 兜底', '实测发现 Hunter 命中率太低，不要用。\n\n2026 年迁移旧系统时顺带清理。');
+  const bad = checkJson(repo);
+  assert.equal(bad.code, 1);
+  assert.ok(bad.data.errors.some((e: any) => e.rule === 'empirical-condition'));
+
+  // 同段补日期/样本量 → 通过
+  repo.write(
+    'docs/adr/0001-不用-hunter-兜底.md',
+    '---\nstatus: accepted\ncreated: 2026-12-06\n---\n\n# 不用 Hunter 兜底\n\n2026-07 实测 20 家公司中 13 家搭错，不用于兜底。\n',
+  );
+  assert.equal(checkJson(repo).code, 0);
+
+  // 无日期但提供 recheck-when → 通过
+  repo.write(
+    'docs/adr/0001-不用-hunter-兜底.md',
+    '---\nstatus: accepted\nrecheck-when: Hunter 升级企业匹配接口后\ncreated: 2026-12-06\n---\n\n# 不用 Hunter 兜底\n\n实测命中率过低，暂不使用。\n',
+  );
+  assert.equal(checkJson(repo).code, 0);
+});
+
+test('check 阻断：失效条目（superseded/deprecated）或带 superseded-by 的条目留在 docs/adr/ 报错', () => {
+  const repo = new Repo();
+  repo.write('docs/adr/0001-old.md', '---\nstatus: superseded\n---\n\n# 旧决策\n\n已作废。\n');
+  repo.write('docs/adr/0002-half.md', '---\nstatus: accepted\nsuperseded-by: ADR-0003\n---\n\n# 半失效\n\n内容。\n');
+  const r = checkJson(repo);
+  assert.equal(r.code, 1);
+  assert.equal(r.data.errors.filter((e: any) => e.rule === 'inactive-entry').length, 2);
+});
+
+test('check 阻断：旧目录 docs/gotchas/ 仍有条目时报错', () => {
+  const repo = new Repo();
+  repo.write('docs/gotchas/0001-坑.md', '# 坑\n\n说明。\n');
+  const r = checkJson(repo);
+  assert.equal(r.code, 1);
+  assert.ok(r.data.errors.some((e: any) => e.rule === 'legacy-gotchas'));
+});
+
+test('check 阻断：缺少或残缺 AGENTS.md 托管入口块时报错', () => {
+  const repo = new Repo();
+  unlinkSync(join(repo.root, 'AGENTS.md'));
+  assert.equal(checkJson(repo).code, 1);
+
+  repo.write('AGENTS.md', '# 手写规范\n\n<!-- docstrata:begin -->\n手写内容未闭合\n');
+  const malformed = checkJson(repo);
+  assert.equal(malformed.code, 1);
+  assert.ok(malformed.data.errors.some((e: any) => e.rule === 'entrypoint'));
+});
+
+test('check 阻断：docs/ 目录放错或非豁免英文文件名报错，且自定义 keepOriginalNames 不误伤 docs/INDEX.md', () => {
+  const repo = new Repo();
+  repo.write('.docstrata/config.json', JSON.stringify({ keepOriginalNames: ['README.md', 'vendor-*'] }));
+  repo.write('docs/optimization/post-gray.md', '# Post Gray\n\n内容。\n');
+  repo.write('docs/guides/mis-e2e.md', '# E2E\n\n内容。\n');
+  repo.write('docs/guides/联调测试指南.md', '# 联调测试指南\n\n内容。\n');
+  repo.write('docs/specs/README.md', '# Specs\n\n目录说明。\n');
+  repo.write('docs/specs/vendor-api.md', '# Vendor\n\n内容。\n');
+
+  const r = checkJson(repo);
+  assert.equal(r.code, 1);
+  const byFile = Object.fromEntries(r.data.errors.map((e: any) => [e.file, e.rule]));
+  assert.equal(byFile['docs/INDEX.md'], undefined);
+  assert.equal(byFile['docs/optimization/post-gray.md'], 'doc-dir');
+  assert.equal(byFile['docs/guides/mis-e2e.md'], 'doc-name');
+  assert.equal(byFile['docs/guides/联调测试指南.md'], undefined);
+  assert.equal(byFile['docs/specs/vendor-api.md'], undefined);
+});
+
+test('config 校验：非法 docDirs（路径穿越或非数组）返回错误码 2', () => {
+  const repo = new Repo();
+  repo.write('.docstrata/config.json', JSON.stringify({ docDirs: ['../../shared'] }));
+  const r1 = repo.run(['check']);
+  assert.equal(r1.code, 2);
+  assert.match(r1.stderr, /非法一级目录名/);
+
+  repo.write('.docstrata/config.json', JSON.stringify({ docDirs: null }));
+  assert.equal(repo.run(['check']).code, 2);
+});
+
+test('check 阻断：仓库 Markdown 断链升级为 error（退出码 1）；含空格和括号的文件名生成合法编码链接', () => {
+  const repo = new Repo();
+  repo.write('docs/guides/部署(v2) 指南.md', '# 部署\n\n说明。\n');
+  repo.run(['index']);
+  assert.equal(checkJson(repo).code, 0);
+
+  repo.write('docs/guides/说明.md', '[断链](../specs/不存在.md)\n');
+  const r = checkJson(repo);
+  assert.equal(r.code, 1);
+  assert.ok(r.data.errors.some((e: any) => e.rule === 'broken-link' && e.file === 'docs/guides/说明.md'));
+});
+
+test('init 挂载 git pre-commit 钩子：保留已有 shell 钩子、拒绝修改非 shell 钩子、真实拦截未同步索引与违规提交', () => {
+  // 1. 非 shell 钩子（Python）不被破坏
+  const pyRepo = new Repo({ init: false });
+  pyRepo.write('.git/hooks/pre-commit', '#!/usr/bin/env python3\nprint("ok")\n');
+  chmodSync(join(pyRepo.root, '.git/hooks/pre-commit'), 0o755);
+  const pyInit = pyRepo.run(['init']);
+  assert.match(pyInit.stdout, /不是 POSIX shell 脚本/);
+  assert.doesNotMatch(pyRepo.read('.git/hooks/pre-commit'), /docstrata:begin/);
+
+  // 2. 已有 shell 钩子（结尾带 exit 0）：插入在 shebang 后
+  const repo = new Repo({ init: false });
+  repo.write('.git/hooks/pre-commit', '#!/bin/sh\necho "existing-hook-ran"\nexit 0\n');
+  chmodSync(join(repo.root, '.git/hooks/pre-commit'), 0o755);
+  const initRes = repo.run(['init']);
+  assert.equal(initRes.code, 0, initRes.stderr);
+  const hookContent = repo.read('.git/hooks/pre-commit');
+  assert.ok(hookContent.indexOf('# docstrata:begin') < hookContent.indexOf('exit 0'));
+
+  // 违规文档被 pre-commit 拦截（变红）
+  repo.write('docs/optimization/bad.md', '# Bad\n');
+  repo.git('add', '-A');
+  const blocked = repo.gitRun('commit', '-m', 'should fail');
+  assert.notEqual(blocked.code, 0, '违规文档应被 pre-commit 拦截');
+  assert.match(blocked.stderr, /doc-dir/);
+
+  // 修正为合规文档但未跑 index → pre-commit --no-write 提示索引不同步，且不弄脏工作树
+  unlinkSync(join(repo.root, 'docs/optimization/bad.md'));
+  repo.write('docs/guides/合规说明.md', '# 合规说明\n\n正文。\n');
+  repo.git('add', '-A');
+  const outOfSync = repo.gitRun('commit', '-m', 'forgot index');
+  assert.notEqual(outOfSync.code, 0);
+  assert.match(outOfSync.stderr, /index-out-of-sync/);
+
+  // 运行 docstrata index 并暂存后提交 → 放行（变绿）且提交后工作树干净
+  repo.run(['index']);
+  repo.git('add', '-A');
+  const passed = repo.gitRun('commit', '-m', 'should pass');
+  assert.equal(passed.code, 0, passed.stderr);
+  assert.equal(repo.git('status', '--short').trim(), '');
+});

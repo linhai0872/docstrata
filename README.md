@@ -12,126 +12,115 @@
   <a href="README_EN.md">English</a> | 中文
 </p>
 
-<h1 align="center">docstrata — coding agent 的项目级 context 管理</h1>
+<h1 align="center">docstrata — coding agent 的项目级上下文管理</h1>
 
-<p align="center">把你拍板的决策和踩过的坑当场记成条目，用确定性检查保证它们不漏记、不过期、被 agent 读到。</p>
+<p align="center">把代码里看不出来的决策、实验数据和坑当场记进仓库，用确定性检查让新会话读得到、用得对。</p>
 
 ---
 
 ## 问题
 
-现在代码生成已经很快了，真正的瓶颈其实在 context。
+每次新开一个 agent 会话，它都要重新了解项目背景。上个月否决过的方案、模块之间的隐含限制、当初为什么没选另一个做法，代码本身通常反映不出来，于是人要反复解释，agent 也会重踩旧坑。
 
-每次新开一个 agent session，它都是冷启动——上个月你否掉的方案、三个模块之间的隐含约束、当初选架构 B 的理由，这些它全都不知道。你得重新解释一遍，它再重新踩一遍坑，旧错误就这样反复出现。
-
-大部分开发者都是靠手动管理 context 的：这里放个 `CONTEXT.md`，那里写几个 ADR，也许还有个共享文档。项目小的时候确实够用，但项目一大，人自己的记忆其实也靠不住。时间一长你就记不清当时的理由了，内容一多更是想不起来。三周后你说不出为什么做了那个决定，三个月后你可能连做过这个决策都忘了。
-
-纯靠提示词让 agent "记得写文档" 也不可靠：项目越大，模型越容易漏步骤；写下来的文档也会随代码变化悄悄过期。
+手工在仓库里散放说明文件，项目一长就会失控：文档越积越乱、目录和文件名五花八门，几个月后连自己都记不清哪条结论还算数。单靠提示词让 agent“记得更新文档”也不稳，改动一多就容易漏掉。
 
 ---
 
 ## 设计思路
 
-### 只记代码推不出来的
+### 只记代码里看不出来的内容
 
-代码能看出的东西（目录结构、模块关系、技术栈）不需要再写一遍：研究显示，和代码冗余的 context 文件不提升 agent 成功率，反而增加约 20% 成本（[arXiv:2602.11988](https://arxiv.org/abs/2602.11988)）。docstrata 只管两类代码推不出的 context：
+目录结构、模块关系和技术栈可以直接从代码读到。研究显示，和代码重复的说明文件不会提高 agent 的任务成功率，反而增加约 20% 的成本（[arXiv:2602.11988](https://arxiv.org/abs/2602.11988)）。因此 docstrata 只记录四条同时满足的内容：关键、代码反映不出、有参考价值、现在仍然有效。
 
-- **决策**：你拍板的取舍，以及被否掉的方案和原因。
-- **踩坑**：不知道就会重踩的坑：误导人的现象、外部系统的非显然行为。
+### 确定性检查优先
 
-### 确定性优先
+编号、索引生成、`AGENTS.md` 入口同步、断链检测、实验条件核验，以及 `docs/` 目录和中文文件名检查都由 CLI 完成，并通过 Git `pre-commit` 在提交前把关。模型只做需要判断的事：值不值得记、怎么写清楚，以及旧记录的测试条件有没有变化。
 
-能由代码判定的事不交给模型：编号、索引、校验、过期检测都由 CLI 完成；hooks 在会话开始注入索引，在回合结束时检查过期和漏记。模型只做需要判断的事：什么值得记、正文怎么写、过期条目是否仍成立。
+### 当场记录，保持现行
 
-### 当场记录
-
-决策在拍板的那一刻写下，不等会话结束再回忆。任何形式的讨论都算：grill、方案评审、你随口一句"就用 X"。
+决策、实验数据和坑在发生时当场记下，不等会话结束再回忆。旧结论被推翻时，用 `--supersedes` 写一条新 ADR 并删除旧文件，`docs/adr/` 里只保留当前有效的条目，完整历史留在 git 里。
 
 ---
 
 ## 怎么工作
 
 ```
-会话开始  SessionStart hook → 注入规则 + docs/INDEX.md + 过期条目
-会话中    你拍板 / agent 踩坑 → docstrata record decision|gotcha（一步写入、编号、重建索引）
-回合结束  Stop hook → 本会话改动让条目过期？→ 拦一次让 agent 复核
-                     你回答了 agent 的选择题、但本轮没记录？→ 提醒 agent 补录一次
+初始化    docstrata init → 写入 AGENTS.md 入口、CLAUDE.md（@AGENTS.md）和 git pre-commit 钩子
+开发中    定下取舍、测出数据或遇到坑 → docstrata record（写入 docs/adr/、自动编号并同步索引）
+提交前    git pre-commit → 运行 docstrata check --no-write 检查断链、实验条件、索引同步和文档命名
 ```
 
 | 产物 | 位置 | 说明 |
 |---|---|---|
-| 决策 | `docs/adr/NNNN-slug.md` | 一条一个文件，格式兼容 Matt Pocock 的 ADR |
-| 踩坑 | `docs/gotchas/NNNN-slug.md` | 现象、原因、正确做法 |
-| 索引 | `docs/INDEX.md`、各目录 `README.md` | CLI 生成，手写内容放在生成区外 |
-| 产品主张（可选） | `docs/prd.md` | 由 skill 引导 grill 生成 |
-| 业务材料（可选） | `docs/knowledge/` | 由 skill 引导整理 |
+| ADR 记录 | `docs/adr/NNNN-slug.md` | 一条一个文件，记录决策、被否方案、实验数据和外部限制；推翻旧条用 `--supersedes` 写新删旧 |
+| 入口与索引 | `AGENTS.md`、`CLAUDE.md`、`docs/INDEX.md` | 托管区由 CLI 生成，手写说明放在标记区之外 |
+| 规范文档目录 | `docs/{specs,guides,architecture,knowledge,archive}/` | 给人读的文档使用中文文件名，程序或外部团队按原名引用的文件在配置里豁免 |
 
-条目 frontmatter 记录状态、取代关系、旧编号别名和 `sources`（这条结论约束哪些代码）。`sources` 覆盖的文件内容一变，条目就被判定为过期，需要复核。
+条目 frontmatter 记录 `status`、`supersedes`、`aliases`、`sources`（提示改这些代码前先读这条 ADR）和 `recheck-when`（什么条件变了需要重测）。读到旧记录时，先核对当时的条件：没变就按原结论劝阻重提，变了就建议先做小样本重测。
 
 ### 和 Matt Pocock Skills 的关系
 
-docstrata 和 [Matt Pocock 的工程 skills](https://github.com/mattpocock/skills) 互补：Matt 管执行纪律（TDD、review、grilling），docstrata 管让 agent 有效工作的项目 context。两者共用 `docs/adr/`（同一编号序列）和 `GLOSSARY.md`；Matt 的 grilling 里拍板的结论，同样会被当场记录。
+docstrata 与 [Matt Pocock 的工程 skills](https://github.com/mattpocock/skills) 互补：后者关注执行纪律（TDD、review、grilling），docstrata 负责随仓库流转的项目上下文。两者共用 `docs/adr/` 目录和 `GLOSSARY.md`。
 
 ---
 
 ## 安装
 
-**Claude Code（推荐，含 hooks）**
+**Claude Code**
 
 ```
 /plugin install docstrata --marketplace linhai0872/docstrata
 ```
 
-Claude Code 2.1.275 之前的版本分两步：`/plugin marketplace add linhai0872/docstrata`，再 `/plugin install docstrata@docstrata`。
+Claude Code 2.1.275 之前的版本分两步执行：先 `/plugin marketplace add linhai0872/docstrata`，再 `/plugin install docstrata@docstrata`。
 
-**其他 agent（skill + CLI，无 hooks）**
+**其他 agent（skill + CLI）**
 
 ```bash
 npx skills add linhai0872/docstrata
 npm i -g github:linhai0872/docstrata
 ```
 
-需要 Node.js 18+。
+需要 Node.js 18 及以上版本。
 
 ---
 
 ## 使用
 
-在项目里初始化一次：
+在项目根目录初始化一次（已有项目升级后也重跑一次，补齐 `AGENTS.md` 和 `pre-commit`）：
 
 ```bash
-docstrata init        # 创建 .docstrata/config.json，检测旧 context
+docstrata init        # 创建配置、写入 AGENTS.md 和 CLAUDE.md、安装 pre-commit 钩子
 ```
 
-之后 agent 日常只用两个命令，hooks 会提醒它：
+日常由 agent 当场记录：
 
 ```bash
-docstrata record decision --title "会话存储用 Postgres" --sources "src/session/**" <<'EOF'
+docstrata record --title "会话存储用 Postgres" --sources "src/session/**" --recheck-when "引入多区域部署时" <<'EOF'
 会话存 Postgres：团队已有运维经验，会话需要持久化。
 否决 Redis：重启会丢会话。
 EOF
-
-docstrata verify ADR-0007   # 复核过期条目后刷新核实记录
 ```
 
-你偶尔手动用：
+其他常用命令：
 
 | 命令 | 作用 |
 |---|---|
-| `docstrata check` | 校验条目、列出过期与未核实条目、写作提示 |
-| `docstrata migrate` | 旧版 docstrata 文档（requirements.md、dev.md 等）的迁移计划、迁移台账与归档 |
-| `docstrata index` | 重建索引（record / verify / check 会自动做） |
+| `docstrata check [--no-write]` | 检查条目、实验条件、断链、入口和 `docs/` 目录命名；`--no-write` 为只读模式，供 `pre-commit` 调用 |
+| `docstrata docs` | 只读盘点 `docs/` 下待整理或缺少中文名的存量文档 |
+| `docstrata migrate` | 生成旧版文档（`dev.md`、`requirements.md`）的迁移计划、硬数据核验台账并归档 |
+| `docstrata index` | 重建 `docs/INDEX.md`、`docs/adr/README.md` 和 `AGENTS.md` 托管区 |
 
-配置在 `.docstrata/config.json`：`stopHook` 可设为 `block`（默认）、`report`（只提示你）或 `off`。
+配置文件位于 `.docstrata/config.json`：可选的 Claude Code Stop 提醒 `stopHook` 默认设为 `off`（需要时可改为 `report` 或 `block`）；`docDirs` 和 `keepOriginalNames` 可按项目自定义允许的目录与豁免文件名。
 
 ---
 
 ## 设计文档
 
-这个项目的文档用 docstrata 自己管理：
+本仓库的文档由 docstrata 自己维护：
 
 | 文档 | 内容 |
 |------|------|
-| [产品主张](docs/prd.md) | 定位、价值原则、功能范围、roadmap |
-| [文档索引](docs/INDEX.md) | 全部决策与踩坑条目 |
-| [写作规范](skills/docstrata/references/writing.md) | 写什么、怎么写、认知标注、读者测试 |
+| [产品主张](docs/prd.md) | 定位、原则、功能范围和演进记录 |
+| [文档索引](docs/INDEX.md) | 现行 ADR 清单和按代码位置索引 |
+| [Skill 说明](skills/docstrata/SKILL.md) | 记录标准、读法、写法和专项任务入口 |
