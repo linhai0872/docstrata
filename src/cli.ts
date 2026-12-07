@@ -103,6 +103,9 @@ function main(argv: string[]): Output | null {
   const root = repoRoot(cwd) ?? cwd;
   switch (cmd) {
     case 'record':
+      if (args.flags.has('status')) {
+        throw new UserError('--status 已取消：docs/adr/ 中的文件就是现行结论。还没有定下来的想法不要记录，定下来之后再运行 docstrata record');
+      }
       return record(root, {
         kind: rest[0] ?? '',
         title: one(args, 'title'),
@@ -112,7 +115,6 @@ function main(argv: string[]): Output | null {
         supersedes: list(args, 'supersedes'),
         aliases: list(args, 'alias'),
         slug: one(args, 'slug'),
-        status: one(args, 'status'),
       });
     case 'check':
       return check(root, args.flags.has('json'), args.flags.has('no-write'));

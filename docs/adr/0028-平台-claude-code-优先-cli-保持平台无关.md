@@ -1,7 +1,5 @@
 ---
-status: accepted
 aliases: [D28]
-verified-at: d2db2c7
 created: 2026-10-28
 ---
 

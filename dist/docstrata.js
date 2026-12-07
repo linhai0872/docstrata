@@ -217,10 +217,11 @@ function asString(v) {
 // src/entries.ts
 var ADR_DIR = "docs/adr";
 var LEGACY_GOTCHA_DIR = "docs/gotchas";
-var STATUSES = ["proposed", "accepted", "deprecated", "superseded"];
-var ACTIVE_STATUSES = /* @__PURE__ */ new Set(["proposed", "accepted"]);
+function isActive(e) {
+  return e.status === "" || e.status === "accepted";
+}
 var FILE_RE = /^(\d{4,})-(.+)\.md$/;
-var FIELD_ORDER = ["status", "supersedes", "aliases", "sources", "recheck-when", "created"];
+var FIELD_ORDER = ["supersedes", "aliases", "sources", "recheck-when", "created"];
 function formatId(num) {
   return `ADR-${String(num).padStart(4, "0")}`;
 }
@@ -253,7 +254,7 @@ function parseEntry(num, file, text) {
   let supersededBy = asString(data["superseded-by"]);
   if (!status) {
     const line = /^\**Status\**:\s*(.+)$/im.exec(body)?.[1] ?? "";
-    status = /^\w+/.exec(line.toLowerCase())?.[0] ?? "accepted";
+    status = /^\w+/.exec(line.toLowerCase())?.[0] ?? "";
     supersededBy ||= /superseded by\s+(ADR-?\d+)/i.exec(line)?.[1] ?? "";
   }
   return {
@@ -474,12 +475,12 @@ function recheckHint(e) {
 }
 function readmeLine(e) {
   const name = e.file.split("/").pop();
-  const parts = [`[${e.id}](${encodeLinkTarget(name)}) ${sanitizeInline(e.title) || "\uFF08\u7F3A\u6807\u9898\uFF09"}`, e.status];
+  const parts = [`[${e.id}](${encodeLinkTarget(name)}) ${sanitizeInline(e.title) || "\uFF08\u7F3A\u6807\u9898\uFF09"}`];
   if (e.aliases.length) parts.push(`\u522B\u540D ${e.aliases.join("\u3001")}`);
   return `- ${parts.join(" \xB7 ")}${sourceHint(e)}${recheckHint(e)}`;
 }
 function renderReadme(entries) {
-  const active = entries.filter((e) => ACTIVE_STATUSES.has(e.status)).length;
+  const active = entries.filter(isActive).length;
   if (entries.length === 0) return "\u6682\u65E0\u6761\u76EE\u3002";
   return [`\u6709\u6548 ${active} \u6761\uFF0C\u5171 ${entries.length} \u6761\u3002`, "", ...entries.map(readmeLine)].join("\n");
 }
@@ -532,7 +533,7 @@ function locationLines(active) {
 function renderIndex(root, entries) {
   const config = loadConfig(root);
   const out = [];
-  const active = entries.filter((e) => ACTIVE_STATUSES.has(e.status));
+  const active = entries.filter(isActive);
   out.push(`## \u6709\u6548 ADR \xB7 adr/\uFF08${active.length} \u6761\uFF09`, "");
   if (active.length === 0) out.push("\u6682\u65E0\u6709\u6548\u6761\u76EE\u3002");
   for (const e of active) {
@@ -547,7 +548,7 @@ function renderIndex(root, entries) {
   return out.join("\n");
 }
 function renderAgentsBlock(entries, config) {
-  const active = entries.filter((e) => ACTIVE_STATUSES.has(e.status));
+  const active = entries.filter(isActive);
   const out = [
     "## \u9879\u76EE\u4E0A\u4E0B\u6587\uFF08docstrata\uFF09",
     "",
@@ -884,10 +885,8 @@ function runCheck(root, entries, inGit, opts = {}) {
     if (!e.title) err(e.file, "title", "\u7F3A\u5C11\u201C# \u6807\u9898\u201D\u884C");
     const bodyWithoutTitle = e.body.replace(/^#\s+.*$/m, "").trim();
     if (!bodyWithoutTitle) err(e.file, "empty-body", "\u6B63\u6587\u4E3A\u7A7A\uFF1A\u5199\u6E05\u7ED3\u8BBA\u4E0E\u7406\u7531");
-    if (!STATUSES.includes(e.status)) {
-      err(e.file, "status", `status "${e.status}" \u4E0D\u5728\u8BCD\u8868\u5185\uFF08${STATUSES.join(" / ")}\uFF09`);
-    } else if (!ACTIVE_STATUSES.has(e.status)) {
-      err(e.file, "inactive-entry", `\u5DF2\u5931\u6548\u6761\u76EE\uFF08${e.status}\uFF09\u4E0D\u5E94\u7559\u5728 docs/adr/\uFF1A\u628A\u6709\u4EF7\u503C\u7684\u88AB\u5426\u65B9\u6848\u4E0E\u8BC1\u636E\u5E76\u5165\u73B0\u884C ADR \u540E\u5220\u9664\u672C\u6587\u4EF6`);
+    if (!isActive(e)) {
+      err(e.file, "inactive-entry", `\u6761\u76EE\u6807\u6CE8\u4E86\u72B6\u6001 "${e.status}"\uFF0C\u800C docs/adr/ \u4E2D\u7684\u6587\u4EF6\u4E00\u5F8B\u89C6\u4E3A\u73B0\u884C\u7ED3\u8BBA\uFF1A\u7ED3\u8BBA\u4ECD\u7136\u6709\u6548\u5C31\u53BB\u6389\u8FD9\u4E00\u884C\u72B6\u6001\uFF1B\u5DF2\u7ECF\u5931\u6548\u6216\u8FD8\u6CA1\u6709\u5B9A\u4E0B\u6765\u5C31\u5220\u9664\u672C\u6587\u4EF6\uFF08\u6709\u4EF7\u503C\u7684\u88AB\u5426\u65B9\u6848\u548C\u8BC1\u636E\u5148\u5E76\u5165\u73B0\u884C ADR\uFF09`);
     } else if (e.supersededBy) {
       err(e.file, "inactive-entry", `\u6761\u76EE\u5E26\u6709 superseded-by\uFF08${e.supersededBy}\uFF09\uFF0C\u8BF4\u660E\u5DF2\u88AB\u53D6\u4EE3\uFF1A\u8BF7\u5408\u5E76\u5230\u73B0\u884C ADR \u540E\u5220\u9664\u672C\u6587\u4EF6\uFF0C\u6216\u6E05\u9664\u8BE5\u5B57\u6BB5`);
     }
@@ -900,13 +899,13 @@ function runCheck(root, entries, inGit, opts = {}) {
       }
       aliasOwner.set(key, e.id);
     }
-    if (inGit && e.sources.length && ACTIVE_STATUSES.has(e.status) && matchFiles(root, e.sources).length === 0) {
+    if (inGit && e.sources.length && isActive(e) && matchFiles(root, e.sources).length === 0) {
       warn(e.file, "sources", `sources \u6CA1\u6709\u5339\u914D\u5230\u4EFB\u4F55\u6587\u4EF6\uFF08\u4EE3\u7801\u53EF\u80FD\u5DF2\u79FB\u52A8\u6216\u5220\u9664\uFF0C\u8BF7\u590D\u6838\u8BE5 ADR\uFF09\uFF1A${e.sources.join(", ")}`);
     }
     const text = readFileSync5(join6(root, e.file), "utf8");
     const offset = text.split("\n").length - e.body.split("\n").length;
     warnings.push(...lintProse(e.file, e.body.replace(/^#\s+.*$/m, ""), { maxLines: MAX_LINES, lineOffset: offset }));
-    if (ACTIVE_STATUSES.has(e.status)) {
+    if (isActive(e)) {
       const noFence = stripFences(bodyWithoutTitle);
       if (!e.recheckWhen) {
         for (const para of noFence.split(/\n\s*\n/)) {
@@ -996,7 +995,7 @@ function proseDocs(root) {
 }
 function formatReport(r, inGit) {
   const lines = [];
-  const activeCount = r.entries.filter((e) => ACTIVE_STATUSES.has(e.status)).length;
+  const activeCount = r.entries.filter(isActive).length;
   lines.push(`docstrata check\uFF1A${activeCount} \u6761\u6709\u6548 ADR\uFF08\u5171 ${r.entries.length} \u4E2A\u6587\u4EF6\uFF09`);
   if (!inGit) lines.push("\u4E0D\u662F git \u4ED3\u5E93\uFF1A\u8DF3\u8FC7\u65AD\u94FE\u4E0E\u4EE3\u7801\u8DEF\u5F84\u5339\u914D\u68C0\u67E5\u3002");
   const section = (title, items) => {
@@ -1014,7 +1013,6 @@ function reportJson(r) {
     entries: r.entries.map((e) => ({
       id: e.id,
       title: e.title,
-      status: e.status,
       file: e.file,
       recheckWhen: e.recheckWhen || void 0
     })),
@@ -1176,7 +1174,7 @@ function resolveSafeRepoFile(rootReal, root, relPath) {
 function checkLedger(root, file, ledger, entries, archivingBatch = []) {
   const rootReal = realpathSync(root);
   const normFile = normalizeRelPath(file);
-  const activeEntries = entries.filter((e) => ACTIVE_STATUSES.has(e.status));
+  const activeEntries = entries.filter(isActive);
   const sourceText = existsSync7(join7(root, normFile)) ? readFileSync6(join7(root, normFile), "utf8") : "";
   const sourceUnits = units(sourceText);
   const unitMap = new Map(sourceUnits.map((u) => [u.line, u]));
@@ -1342,8 +1340,6 @@ function record(root, a) {
   if (a.recheckWhen && /[\r\n]/.test(a.recheckWhen)) {
     throw new UserError("--recheck-when \u4E0D\u80FD\u5305\u542B\u6362\u884C\uFF0C\u8BF7\u5199\u6210\u5355\u884C\u6761\u4EF6");
   }
-  const status = a.status ?? "accepted";
-  if (!ACTIVE_STATUSES.has(status)) throw new UserError("--status \u53EA\u80FD\u662F accepted \u6216 proposed");
   const entries = loadEntries(root);
   const legacyGotchas = legacyGotchaFiles(root);
   const replaced = [];
@@ -1379,7 +1375,6 @@ function record(root, a) {
   const id = formatId(num);
   const file = `${ADR_DIR}/${String(num).padStart(4, "0")}-${a.slug ? slugify(a.slug) : slugify(title)}.md`;
   const data = {
-    status,
     supersedes: replaced.map((e) => e.id),
     aliases: inheritedAliases,
     sources: a.sources,
@@ -1600,7 +1595,7 @@ function migrate(root, archive, force) {
 ${migratePlan(legacy)}`, code: 0 };
   }
   const entries = loadEntries(root);
-  const activeEntries = entries.filter((e) => ACTIVE_STATUSES.has(e.status));
+  const activeEntries = entries.filter(isActive);
   const aliases = new Set(activeEntries.flatMap((e) => [e.id.toUpperCase(), ...e.aliases.map((a) => normalizeRef(a).toUpperCase())]));
   const checks = archive.map((file) => {
     if (!existsSync8(join8(root, file))) throw new UserError(`\u6587\u4EF6\u4E0D\u5B58\u5728\uFF1A${file}`);
@@ -1870,6 +1865,9 @@ function main(argv) {
   const root = repoRoot(cwd) ?? cwd;
   switch (cmd) {
     case "record":
+      if (args.flags.has("status")) {
+        throw new UserError("--status \u5DF2\u53D6\u6D88\uFF1Adocs/adr/ \u4E2D\u7684\u6587\u4EF6\u5C31\u662F\u73B0\u884C\u7ED3\u8BBA\u3002\u8FD8\u6CA1\u6709\u5B9A\u4E0B\u6765\u7684\u60F3\u6CD5\u4E0D\u8981\u8BB0\u5F55\uFF0C\u5B9A\u4E0B\u6765\u4E4B\u540E\u518D\u8FD0\u884C docstrata record");
+      }
       return record(root, {
         kind: rest[0] ?? "",
         title: one(args, "title"),
@@ -1878,8 +1876,7 @@ function main(argv) {
         recheckWhen: one(args, "recheck-when"),
         supersedes: list(args, "supersedes"),
         aliases: list(args, "alias"),
-        slug: one(args, "slug"),
-        status: one(args, "status")
+        slug: one(args, "slug")
       });
     case "check":
       return check(root, args.flags.has("json"), args.flags.has("no-write"));

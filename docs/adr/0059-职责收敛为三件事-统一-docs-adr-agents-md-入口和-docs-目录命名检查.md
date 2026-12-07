@@ -1,5 +1,4 @@
 ---
-status: accepted
 supersedes: [ADR-0026, ADR-0029, ADR-0033, ADR-0034, ADR-0036, ADR-0052, ADR-0056]
 aliases: [ADR-0026, D26, ADR-0029, D29, ADR-0033, D33, ADR-0034, D34, ADR-0036, D36, ADR-0052, ADR-0056]
 sources: [src/entries.ts, src/index-gen.ts, src/check.ts]

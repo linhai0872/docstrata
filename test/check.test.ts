@@ -32,13 +32,36 @@ test('check 阻断：实测断言在同段缺少测试条件且无 recheck-when 
   assert.equal(checkJson(repo).code, 0);
 });
 
-test('check 阻断：失效条目（superseded/deprecated）或带 superseded-by 的条目留在 docs/adr/ 报错', () => {
+test('check 阻断：文件在即有效，带有其他状态或 superseded-by 的条目留在 docs/adr/ 报错', () => {
   const repo = new Repo();
   repo.write('docs/adr/0001-old.md', '---\nstatus: superseded\n---\n\n# 旧决策\n\n已作废。\n');
   repo.write('docs/adr/0002-half.md', '---\nstatus: accepted\nsuperseded-by: ADR-0003\n---\n\n# 半失效\n\n内容。\n');
+  repo.write('docs/adr/0003-draft.md', '---\nstatus: proposed\n---\n\n# 还没定\n\n内容。\n');
+  // 不在任何词表里的取值同样报错，规则不依赖枚举。
+  repo.write('docs/adr/0004-other.md', '---\nstatus: rejected\n---\n\n# 别的工具写的\n\n内容。\n');
+  // 无 frontmatter、状态写在正文里的旧格式也要识别。
+  repo.write('docs/adr/0005-inline.md', '# 正文里写状态\n\nStatus: Deprecated\n\n内容。\n');
+  // accepted 与“文件在即有效”含义相同，放行。
+  repo.write('docs/adr/0006-ok.md', '---\nstatus: accepted\n---\n\n# 兼容旧格式\n\n内容。\n');
   const r = checkJson(repo);
   assert.equal(r.code, 1);
-  assert.equal(r.data.errors.filter((e: any) => e.rule === 'inactive-entry').length, 2);
+  const flagged = r.data.errors.filter((e: any) => e.rule === 'inactive-entry').map((e: any) => e.file).sort();
+  assert.deepEqual(flagged, [
+    'docs/adr/0001-old.md',
+    'docs/adr/0002-half.md',
+    'docs/adr/0003-draft.md',
+    'docs/adr/0004-other.md',
+    'docs/adr/0005-inline.md',
+  ]);
+});
+
+test('record 不写 status，也不接受 --status', () => {
+  const repo = new Repo();
+  const r = repo.run(['record', '--title', '还没定的想法', '--status', 'proposed'], '正文。');
+  assert.notEqual(r.code, 0);
+  assert.match(r.stderr, /--status/);
+  assert.equal(repo.record('定下来的结论', '正文。').code, 0);
+  assert.doesNotMatch(repo.read('docs/adr/0001-定下来的结论.md'), /^status:/m);
 });
 
 test('check 阻断：旧目录 docs/gotchas/ 仍有条目时报错', () => {

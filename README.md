@@ -56,7 +56,7 @@
 | 入口与索引 | `AGENTS.md`、`CLAUDE.md`、`docs/INDEX.md` | 托管区由 CLI 生成，手写说明放在标记区之外 |
 | 规范文档目录 | `docs/{specs,guides,architecture,knowledge,archive}/` | 给人读的文档使用中文文件名，程序或外部团队按原名引用的文件在配置里豁免 |
 
-条目 frontmatter 记录 `status`、`supersedes`、`aliases`、`sources`（提示改这些代码前先读这条 ADR）和 `recheck-when`（什么条件变了需要重测）。读到旧记录时，先核对当时的条件：没变就按原结论劝阻重提，变了就建议先做小样本重测。
+条目没有状态字段，文件在 `docs/adr/` 中就是现行结论。frontmatter 记录 `supersedes`、`aliases`、`sources`（提示改这些代码前先读这条 ADR）和 `recheck-when`（什么条件变了需要重测）。读到旧记录时，先核对当时的条件：没变就按原结论劝阻重提，变了就建议先做小样本重测。
 
 ### 和 Matt Pocock Skills 的关系
 

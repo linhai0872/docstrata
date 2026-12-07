@@ -1,5 +1,4 @@
 ---
-status: accepted
 supersedes: [ADR-0049, ADR-0050, ADR-0057]
 aliases: [ADR-0049, ADR-0050, ADR-0057]
 sources: [src/check.ts, src/commands.ts, src/hooks.ts]

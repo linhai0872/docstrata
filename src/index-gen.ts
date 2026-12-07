@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig, type Config } from './config.ts';
-import { ACTIVE_STATUSES, ADR_DIR, type Entry } from './entries.ts';
+import { ADR_DIR, isActive, type Entry } from './entries.ts';
 
 const BEGIN = '<!-- docstrata:begin 以下由 docstrata 生成，手改会被覆盖 -->';
 const END = '<!-- docstrata:end -->';
@@ -90,13 +90,13 @@ function recheckHint(e: Entry): string {
 
 function readmeLine(e: Entry): string {
   const name = e.file.split('/').pop()!;
-  const parts = [`[${e.id}](${encodeLinkTarget(name)}) ${sanitizeInline(e.title) || '（缺标题）'}`, e.status];
+  const parts = [`[${e.id}](${encodeLinkTarget(name)}) ${sanitizeInline(e.title) || '（缺标题）'}`];
   if (e.aliases.length) parts.push(`别名 ${e.aliases.join('、')}`);
   return `- ${parts.join(' · ')}${sourceHint(e)}${recheckHint(e)}`;
 }
 
 function renderReadme(entries: Entry[]): string {
-  const active = entries.filter((e) => ACTIVE_STATUSES.has(e.status)).length;
+  const active = entries.filter(isActive).length;
   if (entries.length === 0) return '暂无条目。';
   return [`有效 ${active} 条，共 ${entries.length} 条。`, '', ...entries.map(readmeLine)].join('\n');
 }
@@ -153,7 +153,7 @@ export function locationLines(active: Entry[]): string[] {
 export function renderIndex(root: string, entries: Entry[]): string {
   const config = loadConfig(root);
   const out: string[] = [];
-  const active = entries.filter((e) => ACTIVE_STATUSES.has(e.status));
+  const active = entries.filter(isActive);
   out.push(`## 有效 ADR · adr/（${active.length} 条）`, '');
   if (active.length === 0) out.push('暂无有效条目。');
   for (const e of active) {
@@ -169,7 +169,7 @@ export function renderIndex(root: string, entries: Entry[]): string {
 }
 
 export function renderAgentsBlock(entries: Entry[], config: Config): string {
-  const active = entries.filter((e) => ACTIVE_STATUSES.has(e.status));
+  const active = entries.filter(isActive);
   const out: string[] = [
     '## 项目上下文（docstrata）',
     '',

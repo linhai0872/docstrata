@@ -3,7 +3,7 @@ import { basename, dirname, join, sep } from 'node:path';
 import { formatReport, reportJson, runCheck, scanDocsGovernance } from './check.ts';
 import { CONFIG_FILE, isInitialized, loadConfig, writeDefaultConfig } from './config.ts';
 import {
-  ACTIVE_STATUSES,
+  isActive,
   ADR_DIR,
   formatId,
   legacyGotchaFiles,
@@ -82,7 +82,6 @@ export interface RecordArgs {
   supersedes: string[];
   aliases: string[];
   slug?: string;
-  status?: string;
 }
 
 const ACCEPTED_LEGACY_KINDS = new Set(['', 'adr', 'decision', 'gotcha']);
@@ -104,8 +103,6 @@ export function record(root: string, a: RecordArgs): Output {
   if (a.recheckWhen && /[\r\n]/.test(a.recheckWhen)) {
     throw new UserError('--recheck-when 不能包含换行，请写成单行条件');
   }
-  const status = a.status ?? 'accepted';
-  if (!ACTIVE_STATUSES.has(status)) throw new UserError('--status 只能是 accepted 或 proposed');
 
   const entries = loadEntries(root);
   const legacyGotchas = legacyGotchaFiles(root);
@@ -147,7 +144,6 @@ export function record(root: string, a: RecordArgs): Output {
   const id = formatId(num);
   const file = `${ADR_DIR}/${String(num).padStart(4, '0')}-${a.slug ? slugify(a.slug) : slugify(title)}.md`;
   const data: FmData = {
-    status,
     supersedes: replaced.map((e) => e.id),
     aliases: inheritedAliases,
     sources: a.sources,
@@ -393,7 +389,7 @@ export function migrate(root: string, archive: string[], force: boolean): Output
     return { out: `迁移计划（逐文件、逐节执行）：\n${migratePlan(legacy)}`, code: 0 };
   }
   const entries = loadEntries(root);
-  const activeEntries = entries.filter((e) => ACTIVE_STATUSES.has(e.status));
+  const activeEntries = entries.filter(isActive);
   const aliases = new Set(activeEntries.flatMap((e) => [e.id.toUpperCase(), ...e.aliases.map((a) => normalizeRef(a).toUpperCase())]));
   // 先检查全部文件、一次报全，再统一归档。
   const checks = archive.map((file) => {

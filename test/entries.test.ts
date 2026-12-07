@@ -10,7 +10,7 @@ test('record 写入统一 docs/adr/、分配编号并同步 INDEX 与 AGENTS.md'
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /已记录 ADR-0001/);
   const text = repo.read('docs/adr/0001-用Postgres存会话.md');
-  assert.match(text, /^---\nstatus: accepted\nrecheck-when: 引入多区域部署时\ncreated: \d{4}-\d{2}-\d{2}\n---/);
+  assert.match(text, /^---\nrecheck-when: 引入多区域部署时\ncreated: \d{4}-\d{2}-\d{2}\n---/);
   assert.match(text, /\n# 用 Postgres 存会话\n\n选 Postgres/);
   assert.match(repo.read('docs/INDEX.md'), /\[ADR-0001\]\(adr\/0001-用Postgres存会话\.md\) 用 Postgres 存会话 · 重查：引入多区域部署时/);
   assert.match(repo.read('AGENTS.md'), /^- ADR-0001 用 Postgres 存会话$/m);
@@ -61,15 +61,18 @@ test('兼容旧位置参数 decision / gotcha，均写入 docs/adr/', () => {
   assert.ok(!existsSync(join(repo.root, 'docs/gotchas')));
 });
 
-test('与 Matt 已有 ADR 混排：沿用序列，无 frontmatter 的 ADR 视为 accepted', () => {
+test('与 Matt 已有 ADR 混排：沿用序列，无 frontmatter 的 ADR 是有效条目，原文不被改动', () => {
   const repo = new Repo();
   repo.write('docs/adr/0001-use-ts.md', '# Use TypeScript\n\nWe use TS because the team knows it.\n');
   repo.write('docs/adr/0002-new-db.md', '# New DB\n\nPostgres.\n');
   const r = repo.record('Next', '正文。');
   assert.match(r.stdout, /ADR-0003/);
   const json = JSON.parse(repo.run(['check', '--json']).stdout);
-  const status = Object.fromEntries(json.entries.map((e: any) => [e.id, e.status]));
-  assert.deepEqual(status, { 'ADR-0001': 'accepted', 'ADR-0002': 'accepted', 'ADR-0003': 'accepted' });
+  assert.deepEqual(json.entries.map((e: any) => e.id), ['ADR-0001', 'ADR-0002', 'ADR-0003']);
+  assert.equal(json.errors.length, 0, JSON.stringify(json.errors));
+  // 文件在 docs/adr/ 中就是有效条目，输出里不再有状态。
+  assert.ok(json.entries.every((e: any) => !('status' in e)));
+  assert.doesNotMatch(repo.read('docs/adr/README.md'), /accepted/);
   assert.equal(repo.read('docs/adr/0001-use-ts.md'), '# Use TypeScript\n\nWe use TS because the team knows it.\n');
 });
 

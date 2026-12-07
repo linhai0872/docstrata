@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { loadConfig, type Config } from './config.ts';
-import { ACTIVE_STATUSES, legacyGotchaFiles, normalizeRef, STATUSES, type Entry } from './entries.ts';
+import { isActive, legacyGotchaFiles, normalizeRef, type Entry } from './entries.ts';
 import { matchFiles } from './git.ts';
 import { AGENTS_FILE, findGeneratedRegion, INDEX_FILE, planManagedFiles } from './index-gen.ts';
 import { lintProse, type Issue } from './lint.ts';
@@ -149,10 +149,8 @@ export function runCheck(
     const bodyWithoutTitle = e.body.replace(/^#\s+.*$/m, '').trim();
     if (!bodyWithoutTitle) err(e.file, 'empty-body', '正文为空：写清结论与理由');
 
-    if (!(STATUSES as readonly string[]).includes(e.status)) {
-      err(e.file, 'status', `status "${e.status}" 不在词表内（${STATUSES.join(' / ')}）`);
-    } else if (!ACTIVE_STATUSES.has(e.status)) {
-      err(e.file, 'inactive-entry', `已失效条目（${e.status}）不应留在 docs/adr/：把有价值的被否方案与证据并入现行 ADR 后删除本文件`);
+    if (!isActive(e)) {
+      err(e.file, 'inactive-entry', `条目标注了状态 "${e.status}"，而 docs/adr/ 中的文件一律视为现行结论：结论仍然有效就去掉这一行状态；已经失效或还没有定下来就删除本文件（有价值的被否方案和证据先并入现行 ADR）`);
     } else if (e.supersededBy) {
       err(e.file, 'inactive-entry', `条目带有 superseded-by（${e.supersededBy}），说明已被取代：请合并到现行 ADR 后删除本文件，或清除该字段`);
     }
@@ -167,7 +165,7 @@ export function runCheck(
       aliasOwner.set(key, e.id);
     }
 
-    if (inGit && e.sources.length && ACTIVE_STATUSES.has(e.status) && matchFiles(root, e.sources).length === 0) {
+    if (inGit && e.sources.length && isActive(e) && matchFiles(root, e.sources).length === 0) {
       warn(e.file, 'sources', `sources 没有匹配到任何文件（代码可能已移动或删除，请复核该 ADR）：${e.sources.join(', ')}`);
     }
 
@@ -175,7 +173,7 @@ export function runCheck(
     const offset = text.split('\n').length - e.body.split('\n').length;
     warnings.push(...lintProse(e.file, e.body.replace(/^#\s+.*$/m, ''), { maxLines: MAX_LINES, lineOffset: offset }));
 
-    if (ACTIVE_STATUSES.has(e.status)) {
+    if (isActive(e)) {
       const noFence = stripFences(bodyWithoutTitle);
       if (!e.recheckWhen) {
         for (const para of noFence.split(/\n\s*\n/)) {
@@ -283,7 +281,7 @@ function proseDocs(root: string): string[] {
 
 export function formatReport(r: CheckReport, inGit: boolean): string {
   const lines: string[] = [];
-  const activeCount = r.entries.filter((e) => ACTIVE_STATUSES.has(e.status)).length;
+  const activeCount = r.entries.filter(isActive).length;
   lines.push(`docstrata check：${activeCount} 条有效 ADR（共 ${r.entries.length} 个文件）`);
   if (!inGit) lines.push('不是 git 仓库：跳过断链与代码路径匹配检查。');
 
@@ -304,7 +302,6 @@ export function reportJson(r: CheckReport): object {
     entries: r.entries.map((e) => ({
       id: e.id,
       title: e.title,
-      status: e.status,
       file: e.file,
       recheckWhen: e.recheckWhen || undefined,
     })),

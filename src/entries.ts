@@ -5,16 +5,18 @@ import { asList, asString, parseDoc, serializeFrontmatter, type FmData } from '.
 export const ADR_DIR = 'docs/adr';
 export const LEGACY_GOTCHA_DIR = 'docs/gotchas';
 
-// 沿用 Matt ADR 的状态词表；docs/adr/ 中仅保留有效条目（accepted / proposed）。
-export const STATUSES = ['proposed', 'accepted', 'deprecated', 'superseded'] as const;
-export const ACTIVE_STATUSES = new Set(['proposed', 'accepted']);
+// docstrata 的格式里没有状态：文件在 docs/adr/ 中就是现行有效的条目，结论被推翻时删除文件。
+// 其他工具写入的文件可能带有 status。只有 accepted 与“文件在即有效”含义相同，其余取值都由 check 报错。
+export function isActive(e: Entry): boolean {
+  return e.status === '' || e.status === 'accepted';
+}
 
 export interface Entry {
   id: string;
   num: number;
   file: string; // 相对仓库根
   title: string;
-  status: string;
+  status: string; // 文件里写的状态，没写时为空字符串；docstrata 自己不写这个字段
   data: FmData;
   hasFrontmatter: boolean;
   body: string; // frontmatter 之后的原文
@@ -27,7 +29,7 @@ export interface Entry {
 }
 
 const FILE_RE = /^(\d{4,})-(.+)\.md$/;
-const FIELD_ORDER = ['status', 'supersedes', 'aliases', 'sources', 'recheck-when', 'created'];
+const FIELD_ORDER = ['supersedes', 'aliases', 'sources', 'recheck-when', 'created'];
 
 export function formatId(num: number): string {
   return `ADR-${String(num).padStart(4, '0')}`;
@@ -65,12 +67,12 @@ export function legacyGotchaFiles(root: string): string[] {
 function parseEntry(num: number, file: string, text: string): Entry {
   const { data, hasFrontmatter, body } = parseDoc(text);
   const title = /^#\s+(.+?)\s*$/m.exec(body)?.[1] ?? '';
-  // 没有 frontmatter 的 Matt ADR：从正文的 "Status:" 行读状态，缺省为 accepted。
+  // 没有 frontmatter 的旧格式 ADR 把状态写在正文的 "Status:" 行。
   let status = asString(data.status).toLowerCase();
   let supersededBy = asString(data['superseded-by']);
   if (!status) {
     const line = /^\**Status\**:\s*(.+)$/im.exec(body)?.[1] ?? '';
-    status = /^\w+/.exec(line.toLowerCase())?.[0] ?? 'accepted';
+    status = /^\w+/.exec(line.toLowerCase())?.[0] ?? '';
     supersededBy ||= /superseded by\s+(ADR-?\d+)/i.exec(line)?.[1] ?? '';
   }
   return {

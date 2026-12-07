@@ -1,8 +1,6 @@
 ---
-status: accepted
 supersedes: [ADR-0025]
 aliases: [D30]
-verified-at: d2db2c7
 created: 2026-10-28
 ---
 

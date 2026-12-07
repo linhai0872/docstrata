@@ -1,5 +1,4 @@
 ---
-status: accepted
 sources: [src/index-gen.ts]
 created: 2026-12-07
 ---

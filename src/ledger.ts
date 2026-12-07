@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, join, posix, sep } from 'node:path';
-import { ACTIVE_STATUSES, resolveEntry, type Entry } from './entries.ts';
+import { isActive, resolveEntry, type Entry } from './entries.ts';
 
 // 迁移台账：旧文件逐个单元登记去向，归档前由 CLI 校验单元完整且硬数据未丢失。
 
@@ -194,7 +194,7 @@ export function checkLedger(
 ): LedgerResult {
   const rootReal = realpathSync(root);
   const normFile = normalizeRelPath(file);
-  const activeEntries = entries.filter((e) => ACTIVE_STATUSES.has(e.status));
+  const activeEntries = entries.filter(isActive);
   const sourceText = existsSync(join(root, normFile)) ? readFileSync(join(root, normFile), 'utf8') : '';
   const sourceUnits = units(sourceText);
   const unitMap = new Map(sourceUnits.map((u) => [u.line, u]));
