@@ -49,13 +49,25 @@ test('文件名保留大小写，去掉空格和标点，只在英文词之间�
   assert.ok(names.includes('0002-Use-TypeScript.md'), names.join(' '));
 });
 
-test('标题超过 30 字时 record 给出写作提示，不超过时不提示', () => {
+test('标题长度提示：含中文按 30 字上限，纯英文按 72 字符上限', () => {
   const repo = new Repo();
   const short = repo.record('会话存储用 Postgres', '正文。');
   assert.doesNotMatch(short.stdout, /title-length/);
-  const long = repo.record('取消按代码哈希自动判定过期的拦截机制并改用读取时核对条件加提交前检查', '正文。');
-  assert.equal(long.code, 0, long.stderr);
-  assert.match(long.stdout, /\[title-length\]/);
+
+  const longZh = repo.record('取消按代码哈希自动判定过期的拦截机制并改用读取时核对条件加提交前检查', '正文。');
+  assert.equal(longZh.code, 0, longZh.stderr);
+  assert.match(longZh.stdout, /\[title-length\].*30 字/);
+
+  const okEn = repo.record('Use Wasm and abi_stable dual plugin runtime', 'Details.');
+  assert.equal(okEn.code, 0, okEn.stderr);
+  assert.doesNotMatch(okEn.stdout, /title-length/);
+
+  const longEn = repo.record(
+    'Use Wasm and abi_stable dual plugin runtime with full cross-platform sandbox isolation',
+    'Details.',
+  );
+  assert.equal(longEn.code, 0, longEn.stderr);
+  assert.match(longEn.stdout, /\[title-length\].*72 字符/);
 });
 
 test('兼容旧位置参数 decision / gotcha，均写入 docs/adr/', () => {

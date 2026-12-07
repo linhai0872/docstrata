@@ -59,3 +59,19 @@ test('写作 lint：正文超过 20 行给出 length 提示，附录一节不计
   withAppendix.record('H', `${body(10)}\n\n## 附录：原始数据\n\n${body(30)}`);
   assert.ok(!rules(withAppendix).includes('length'));
 });
+
+test('写作 lint：英文正常多句段落不误报 long-sentence，超 200 字符英文单句才提示', () => {
+  const repo = new Repo();
+  repo.record(
+    'Use Postgres for sessions',
+    'Decisions that cannot live in code go here. Each file holds one active conclusion. Verify dates and test conditions before relying on old numbers.',
+  );
+  assert.deepEqual(rules(repo), []);
+
+  const tooLong = new Repo();
+  tooLong.record(
+    'Long sentence',
+    'This single English sentence keeps going without a period and explains every minor detail in one unbroken clause so that the character count clearly exceeds two hundred characters and triggers a gentle split warning.',
+  );
+  assert.ok(rules(tooLong).includes('long-sentence'));
+});

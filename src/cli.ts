@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { check, docs, index, init, migrate, migrateLedger, record, UserError, type Output } from './commands.ts';
-import { ConfigError } from './config.ts';
+import { ConfigError, isLocale } from './config.ts';
 import { repoRoot } from './git.ts';
 import { stop, type HookInput } from './hooks.ts';
 
@@ -12,7 +12,8 @@ const HELP = `docstrata：把代码里看不出来的决策记成 docs/adr/ 下�
                          正文从 stdin 传入。--supersedes 记一条新 ADR 取代旧的，并删除旧文件
 
 初始化与检查：
-  init                   创建配置，把 ADR 清单写进 AGENTS.md，让 CLAUDE.md 引用它，并安装 git pre-commit 钩子
+  init [--locale <zh|en>]
+                         创建配置，把 ADR 清单写进 AGENTS.md，让 CLAUDE.md 引用它，并安装 git pre-commit 钩子
   check [--json] [--no-write]
                          检查 ADR 的格式、实验数据是否带条件、失效链接、AGENTS.md 清单，以及 docs/ 的目录和文件名。
                          --no-write 只检查不写文件，供 pre-commit 使用
@@ -123,8 +124,13 @@ function main(argv: string[]): Output | null {
       return docs(root, args.flags.has('json'));
     case 'index':
       return index(root);
-    case 'init':
-      return init(root);
+    case 'init': {
+      const locale = one(args, 'locale');
+      if (locale !== undefined && !isLocale(locale)) {
+        throw new UserError(`--locale 必须是 zh 或 en，收到："${locale}"`);
+      }
+      return init(root, { locale });
+    }
     case 'migrate':
       if (args.flags.has('ledger')) return migrateLedger(root, list(args, 'ledger').concat(rest));
       return migrate(root, list(args, 'archive').concat(args.flags.has('archive') ? rest : []), args.flags.has('force'));

@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, sep } from 'node:path';
 import { formatReport, reportJson, runCheck, scanDocsGovernance } from './check.ts';
-import { CONFIG_FILE, isInitialized, loadConfig, writeDefaultConfig } from './config.ts';
+import { CONFIG_FILE, isInitialized, loadConfig, writeDefaultConfig, type Locale } from './config.ts';
 import {
   isActive,
   ADR_DIR,
@@ -24,8 +24,10 @@ import { referencesTo } from './refs.ts';
 
 export class UserError extends Error {}
 
-// 标题会进入 AGENTS.md 清单和文件名，超过这个字数时提示写短。
-const TITLE_MAX = 30;
+// 标题会进入 AGENTS.md 清单和文件名，超过上限时提示写短（CJK 按 30 字，非 CJK 放宽至 72 字符）。
+const TITLE_MAX_CJK = 30;
+const TITLE_MAX_NON_CJK = 72;
+const CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/;
 // 归档前列出的失效引用条数上限，其余只给计数。
 const REF_LIST_MAX = 30;
 const HOOK_BEGIN = '# docstrata:begin';
@@ -192,8 +194,12 @@ export function record(root: string, a: RecordArgs): Output {
   lines.push(...changedLine(rebuildIndexes(root, loadEntries(root), { skipLegacyIndex: true })));
   const tips = lintProse(file, body).map((i) => `  [${i.rule}] ${i.message}`);
   const titleLength = [...title].length;
-  if (titleLength > TITLE_MAX) {
-    tips.unshift(`  [title-length] 标题 ${titleLength} 字，超过 ${TITLE_MAX} 字：标题会进入 AGENTS.md 清单和文件名，请写成一句短结论`);
+  const titleLimit = CJK_RE.test(title) ? TITLE_MAX_CJK : TITLE_MAX_NON_CJK;
+  if (titleLength > titleLimit) {
+    const unit = titleLimit === TITLE_MAX_CJK ? '字' : '字符';
+    tips.unshift(
+      `  [title-length] 标题 ${titleLength} ${unit}，超过 ${titleLimit} ${unit}：标题会进入 AGENTS.md 清单和文件名，请写成一句短结论`,
+    );
   }
   if (tips.length) lines.push('写作提示：', ...tips);
   return { out: lines.join('\n'), code: 0 };
@@ -222,13 +228,15 @@ export function index(root: string): Output {
 }
 
 export function docs(root: string, json: boolean): Output {
-  const items = scanDocsGovernance(root);
+  const config = loadConfig(root);
+  const items = scanDocsGovernance(root, config);
   if (json) return { out: JSON.stringify(items, null, 2), code: 0 };
   if (items.length === 0) return { out: 'docs/ 下暂无待盘点的非 ADR 文档。', code: 0 };
   const bad = items.filter((i) => i.status !== 'ok');
   const lines = [`docs/ 文档盘点：共 ${items.length} 份（合规 ${items.length - bad.length}，待整理 ${bad.length}）`, ''];
+  const nameTag = config.docNaming === 'zh' ? '需中文命名' : config.docNaming === 'ascii' ? '需英文命名' : '文件名不合规';
   for (const item of items) {
-    const tag = item.status === 'ok' ? 'OK' : item.status === 'wrong-dir' ? '目录不合规' : '需中文命名';
+    const tag = item.status === 'ok' ? 'OK' : item.status === 'wrong-dir' ? '目录不合规' : nameTag;
     const titlePart = item.title ? ` — ${item.title}` : '';
     lines.push(`- [${tag}] ${item.file}（${item.lines} 行）${titlePart}`);
     if (item.reason) lines.push(`    ${item.reason}`);
@@ -349,9 +357,17 @@ function installPreCommitHook(root: string): string | null {
   return '已更新 git pre-commit 钩子（保留原有钩子逻辑与权限）';
 }
 
-export function init(root: string): Output {
+export function init(root: string, opts: { locale?: Locale } = {}): Output {
   const lines: string[] = [];
-  lines.push(writeDefaultConfig(root) ? '已创建 .docstrata/config.json' : '.docstrata/config.json 已存在');
+  const created = writeDefaultConfig(root, opts.locale);
+  const config = loadConfig(root);
+  if (created) {
+    lines.push('已创建 .docstrata/config.json');
+  } else if (opts.locale && config.locale !== opts.locale) {
+    lines.push(`.docstrata/config.json 已存在，未覆盖 locale（当前为 ${config.locale}；如需切换请直接修改 .docstrata/config.json）`);
+  } else {
+    lines.push('.docstrata/config.json 已存在');
+  }
   // 先识别旧版文件（特别是无生成标记的手写 docs/INDEX.md），再重建索引，避免提前覆盖旧 INDEX。
   const legacy = legacyFiles(root);
   const gotchas = legacyGotchaFiles(root);
@@ -361,7 +377,7 @@ export function init(root: string): Output {
   const hookMsg = installPreCommitHook(root);
   if (hookMsg) lines.push(hookMsg);
 
-  const unsorted = scanDocsGovernance(root).filter((d) => d.status !== 'ok' && !legacy.some((l) => l.file === d.file));
+  const unsorted = scanDocsGovernance(root, config).filter((d) => d.status !== 'ok' && !legacy.some((l) => l.file === d.file));
 
   if (legacy.length === 0 && gotchas.length === 0 && unsorted.length === 0) {
     lines.push('初始化完成。记录条件和写法见 AGENTS.md 中的 docstrata 区段。');
@@ -369,7 +385,6 @@ export function init(root: string): Output {
   }
 
   if (legacy.length > 0) {
-    const config = loadConfig(root);
     const total = legacy.reduce((n, i) => n + i.lines, 0);
     const summary = legacy.map((i) => `${i.file}（${i.lines} 行）`).join('、');
     if (legacy.length <= config.autoMigrateMaxFiles && total <= config.autoMigrateMaxLines) {
@@ -385,7 +400,13 @@ export function init(root: string): Output {
     lines.push(`检测到旧目录 docs/gotchas/（${gotchas.length} 条）：请并入 docs/adr/ 后删除 docs/gotchas/。`);
   }
   if (unsorted.length > 0) {
-    lines.push(`检测到 ${unsorted.length} 份待归类或需中文命名的文档：运行 docstrata docs 查看盘点清单。`);
+    const label =
+      config.docNaming === 'zh'
+        ? '待归类或需中文命名的文档'
+        : config.docNaming === 'ascii'
+          ? '待归类或需英文命名的文档'
+          : '待归类的文档';
+    lines.push(`检测到 ${unsorted.length} 份${label}：运行 docstrata docs 查看盘点清单。`);
   }
   return { out: lines.join('\n'), code: 0 };
 }

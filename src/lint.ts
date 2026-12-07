@@ -16,11 +16,14 @@ const LABEL_RE = /\[([\u4e00-\u9fff]{2,5})(?:[:：][^\]]*)?\](?![([])/g;
 const OPEN_LIST_RE = /、[^。；;\n]{0,40}?(等等|之类|(?<![幂平相对同均高初中上])等)(?=[。；;，,）)]|$)/;
 const HEDGE_RE = /可能|大概|也许|似乎|或许|应该是|估计/;
 const VAGUE_VERB_RE = /(进行|加以|予以)(?=[\u4e00-\u9fff])/;
-const SENTENCE_MAX = 90;
+const SENTENCE_MAX_CJK = 90;
+const SENTENCE_MAX_NON_CJK = 200;
+const CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/;
+const SENTENCE_SPLIT_RE = /(?:\.(?=\s|$)|[。！？；!?;])/;
 const GENERATED_BEGIN = '<!-- docstrata:begin';
 const GENERATED_END = '<!-- docstrata:end';
-// 以“附录”开头的小节用来存放原始数据和对照表，不计入正文长度；它之后的内容都算附录。
-const APPENDIX_RE = /^#{2,}\s*附录/;
+// 以“附录”或“Appendix”开头的小节用来存放原始数据和对照表，不计入正文长度；它之后的内容都算附录。
+const APPENDIX_RE = /^#{2,}\s*(?:附录|Appendix\b)/i;
 
 export interface LintOptions {
   maxLines?: number;
@@ -73,10 +76,12 @@ export function lintProse(file: string, text: string, opts: LintOptions = {}): I
     const vague = VAGUE_VERB_RE.exec(line);
     if (vague) warn(i, 'vague-verb', `"${vague[1]}"后接动词：直接用后面的动词`);
     if (!/^\s*(#|\|)/.test(raw)) {
-      for (const s of line.replace(/^\s*([-*]|\d+\.)\s+/, '').split(/[。！？；!?;]/)) {
-        const chars = [...s.trim()];
-        if (chars.length > SENTENCE_MAX) {
-          warn(i, 'long-sentence', `句子 ${chars.length} 字（"${chars.slice(0, 20).join('')}…"），超过 ${SENTENCE_MAX} 字：拆成一句一事`);
+      for (const s of line.replace(/^\s*([-*]|\d+\.)\s+/, '').split(SENTENCE_SPLIT_RE)) {
+        const trimmed = s.trim();
+        const chars = [...trimmed];
+        const limit = CJK_RE.test(trimmed) ? SENTENCE_MAX_CJK : SENTENCE_MAX_NON_CJK;
+        if (chars.length > limit) {
+          warn(i, 'long-sentence', `句子 ${chars.length} 字（"${chars.slice(0, 20).join('')}…"），超过 ${limit} 字：拆成一句一事`);
           break;
         }
       }

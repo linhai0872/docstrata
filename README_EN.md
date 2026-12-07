@@ -76,10 +76,10 @@ The plugin updates the skill automatically and provides an end-of-session remind
 **Enable it in a project**
 
 ```bash
-docstrata init
+docstrata init --locale en
 ```
 
-This command creates the configuration file, writes the instructions and the ADR list into `AGENTS.md`, makes `CLAUDE.md` refer to that file, and installs a Git `pre-commit` hook. From then on, work with the agent as usual; the agent does the recording.
+This command creates the configuration file (with English managed blocks and `docNaming: "any"`), writes the instructions and the ADR list into `AGENTS.md`, makes `CLAUDE.md` refer to that file, and installs a Git `pre-commit` hook. Omit `--locale en` to use the Chinese defaults. From then on, work with the agent as usual; the agent does the recording.
 
 ---
 
@@ -182,7 +182,7 @@ Apart from ADRs, `docstrata check` also checks the location and file name of the
 | `docs/knowledge/` | Business rules and external reference material |
 | `docs/archive/` | Archived documents |
 
-There are two rules: documents must be stored in one of the subdirectories above, and human-facing documents must have Chinese file names. Files that programs or other teams refer to by their original names can be exempted.
+There are two rules: documents must be stored in one of the subdirectories above, and file names follow `docNaming` (`zh` by default when `locale` is `zh`; `any` by default when `locale` is `en`; set `ascii` to enforce ASCII-only file names). Files that programs or other teams refer to by their original names can be exempted via `keepOriginalNames`.
 
 ---
 
@@ -192,11 +192,13 @@ The configuration file is `.docstrata/config.json`.
 
 | Setting | Default | Description |
 |---|---|---|
+| `locale` | `zh` | Language of managed repo files (`AGENTS.md`, `docs/INDEX.md`, `docs/adr/README.md`); `zh` or `en` |
+| `docNaming` | Derived from `locale` (`zh` → `zh`, `en` → `any`) | File name rule for non-ADR docs under `docs/`: `zh` requires Chinese characters, `ascii` requires ASCII-only names, `any` allows any language |
 | `agentsInlineMax` | `30` | When the number of ADRs exceeds this value, `AGENTS.md` lists ADR numbers by code location |
 | `stopHook` | `off` | Whether Claude Code reminds the agent to record decisions at the end of a session; `report` and `block` are also available |
 | `docGovernance` | `true` | Whether to check the directories and file names under `docs/` |
 | `docDirs` | The six directories above | The allowed subdirectories |
-| `keepOriginalNames` | `README.md`, `GLOSSARY.md`, and others | Files exempt from the Chinese file name rule; `*` is supported as a wildcard |
+| `keepOriginalNames` | `README.md`, `GLOSSARY.md`, and others | Files exempt from file name language and root-directory rules; `*` is supported as a wildcard |
 
 ---
 

@@ -16,7 +16,7 @@ const CONDITION_ANCHOR_RE =
 
 export interface DocGovItem {
   file: string;
-  status: 'ok' | 'wrong-dir' | 'non-chinese-name';
+  status: 'ok' | 'wrong-dir' | 'invalid-name';
   lines: number;
   title: string;
   reason?: string;
@@ -110,14 +110,27 @@ export function scanDocsGovernance(root: string, config: Config = loadConfig(roo
       };
     }
 
-    if (!matchesPattern(base, config.keepOriginalNames) && !/[\u4e00-\u9fff]/.test(stem)) {
-      return {
-        file,
-        status: 'non-chinese-name',
-        lines,
-        title,
-        reason: '给人读的文档文件名要包含中文（程序或跨团队按原名引用的文件可加入 .docstrata/config.json 的 keepOriginalNames）',
-      };
+    if (!matchesPattern(base, config.keepOriginalNames)) {
+      if (config.docNaming === 'zh' && !/[\u4e00-\u9fff]/.test(stem)) {
+        return {
+          file,
+          status: 'invalid-name',
+          lines,
+          title,
+          reason:
+            '给人读的文档文件名要包含中文（程序或跨团队按原名引用的文件可加入 .docstrata/config.json 的 keepOriginalNames，或调整 docNaming）',
+        };
+      }
+      if (config.docNaming === 'ascii' && !/^[\x20-\x7e]+$/.test(stem)) {
+        return {
+          file,
+          status: 'invalid-name',
+          lines,
+          title,
+          reason:
+            '文档文件名仅允许 ASCII 字符（需豁免的文件可加入 .docstrata/config.json 的 keepOriginalNames，或调整 docNaming）',
+        };
+      }
     }
 
     return { file, status: 'ok', lines, title };
@@ -254,7 +267,7 @@ export function runCheck(
   if (config.docGovernance) {
     for (const d of docs) {
       if (d.status === 'wrong-dir') err(d.file, 'doc-dir', d.reason ?? '文档目录不合规');
-      else if (d.status === 'non-chinese-name') err(d.file, 'doc-name', d.reason ?? '文档文件名缺少中文');
+      else if (d.status === 'invalid-name') err(d.file, 'doc-name', d.reason ?? '文档文件名不合规');
     }
   }
 

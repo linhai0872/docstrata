@@ -180,7 +180,7 @@ EOF
 | `docs/knowledge/` | 业务规则与外部参考资料 |
 | `docs/archive/` | 已归档的旧文档 |
 
-规则有两条：文档须存放于上表所列子目录；面向人阅读的文档须使用中文文件名。被程序或其他团队按原名引用的文件可予豁免。
+规则有两条：文档须存放于上表所列子目录；文件名遵循 `docNaming` 策略（默认 `zh`，面向人阅读的文档须使用中文文件名，可改为 `ascii` 或 `any`）。被程序或其他团队按原名引用的文件可通过 `keepOriginalNames` 豁免。
 
 ---
 
@@ -190,11 +190,13 @@ EOF
 
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
+| `locale` | `zh` | 写入仓库的托管文档语言（`AGENTS.md`、`docs/INDEX.md`、`docs/adr/README.md`），可选 `zh`、`en` |
+| `docNaming` | 随 `locale`（`zh` → `zh`，`en` → `any`） | `docs/` 非 ADR 文档文件名策略：`zh` 要求含中文，`ascii` 要求纯 ASCII，`any` 不限语言 |
 | `agentsInlineMax` | `30` | ADR 数量超过该值时，`AGENTS.md` 改为按代码位置列出编号 |
 | `stopHook` | `off` | Claude Code 会话结束时是否提醒补记决策，可选 `report` 与 `block` |
 | `docGovernance` | `true` | 是否检查 `docs/` 的目录与文件名 |
 | `docDirs` | 上表所列六个目录 | 允许使用的子目录 |
-| `keepOriginalNames` | `README.md`、`GLOSSARY.md` 等 | 豁免中文文件名规则的文件，支持 `*` 通配 |
+| `keepOriginalNames` | `README.md`、`GLOSSARY.md` 等 | 豁免文件名语言规则与根目录限制的文件，支持 `*` 通配 |
 
 ---
 

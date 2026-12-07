@@ -4,7 +4,7 @@
 
 <!-- docstrata:begin 以下由 docstrata 生成，手改会被覆盖 -->
 
-## ADR（21 条）
+## ADR（22 条）
 
 - [ADR-0008](adr/0008-固定骨架-自由内容.md) 固定骨架 + 自由内容
 - [ADR-0010](adr/0010-信息质量问题走统一方法论-不逐个打补丁.md) 信息质量问题走统一方法论，不逐个打补丁
@@ -27,6 +27,7 @@
 - [ADR-0062](adr/0062-开放列举-lint-的-等-仅匹配紧跟标点或行尾-排除-幂等-相等-等复合词.md) 开放列举 lint 的“等”仅匹配紧跟标点或行尾，排除“幂等”“相等”复合词
 - [ADR-0063](adr/0063-AGENTS-md清单每行只留编号标题和代码路径.md) AGENTS.md 清单每行只留编号、标题和代码路径
 - [ADR-0064](adr/0064-ADR文件名按标题原样生成不转小写.md) ADR 文件名按标题原样生成，不转小写
+- [ADR-0065](adr/0065-项目级配置拆分locale与docNaming.md) 项目级配置拆分 locale 与 docNaming
 
 ## 按代码位置
 
@@ -35,11 +36,12 @@
 - `hooks/hooks.json`：ADR-0032
 - `skills/docstrata/SKILL.md`：ADR-0048
 - `src/`
-  - `check.ts`：ADR-0059、ADR-0060、ADR-0061
+  - `check.ts`：ADR-0059、ADR-0060、ADR-0061、ADR-0065
   - `commands.ts`：ADR-0035、ADR-0053、ADR-0060、ADR-0061、ADR-0064
+  - `config.ts`：ADR-0065
   - `entries.ts`：ADR-0059、ADR-0064
   - `hooks.ts`：ADR-0032、ADR-0060
-  - `index-gen.ts`：ADR-0059、ADR-0063
+  - `index-gen.ts`：ADR-0059、ADR-0063、ADR-0065
   - `ledger.ts`：ADR-0053
   - `lint.ts`：ADR-0048、ADR-0062
 - `test/migrate.test.ts`：ADR-0035

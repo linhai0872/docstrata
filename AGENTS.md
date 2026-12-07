@@ -27,7 +27,7 @@
 
 `docs/` 下的文档放进这些子目录：`adr/`、`specs/`、`guides/`、`architecture/`、`knowledge/`、`archive/`。给人阅读的文档用中文文件名，被程序或其他团队按原名引用的文件保持原名。提交前运行 `docstrata check`。
 
-### ADR 清单（21 条）
+### ADR 清单（22 条）
 
 全文在 `docs/adr/` 下，文件名以编号开头。
 
@@ -52,5 +52,6 @@
 - ADR-0062 开放列举 lint 的“等”仅匹配紧跟标点或行尾，排除“幂等”“相等”复合词 · `src/lint.ts`
 - ADR-0063 AGENTS.md 清单每行只留编号、标题和代码路径 · `src/index-gen.ts`
 - ADR-0064 ADR 文件名按标题原样生成，不转小写 · `src/entries.ts` +1
+- ADR-0065 项目级配置拆分 locale 与 docNaming · `src/config.ts` +2
 
 <!-- docstrata:end -->

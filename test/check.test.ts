@@ -199,3 +199,100 @@ test('pre-commit 钩子在 PATH 中找不到 docstrata 时，改用 init 时记�
   const ok = commit('ok');
   assert.equal(ok.status, 0, ok.stderr);
 });
+
+test('docNaming 策略：ascii 放行英文并阻断中文，any 放行任意语种，两者均保留根目录防散放检查', () => {
+  const repo = new Repo();
+  repo.write('.docstrata/config.json', JSON.stringify({ locale: 'zh', docNaming: 'ascii' }));
+  repo.write('docs/architecture/01-architecture.md', '# Architecture\n\n内容。\n');
+  repo.write('docs/specs/中文设计.md', '# 中文设计\n\n内容。\n');
+  repo.write('docs/loose.md', '# Loose\n\n内容。\n');
+
+  const initOut = repo.run(['init']);
+  assert.equal(initOut.code, 0, initOut.stderr);
+  assert.match(initOut.stdout, /待归类或需英文命名的文档/);
+
+  const agentsAscii = repo.read('AGENTS.md');
+  assert.match(agentsAscii, /英文\/ASCII 文件名/);
+  assert.doesNotMatch(agentsAscii, /用中文文件名/);
+
+  const docsOut = repo.run(['docs']);
+  assert.match(docsOut.stdout, /\[需英文命名\] docs\/specs\/中文设计\.md/);
+
+  const rAscii = checkJson(repo);
+  assert.equal(rAscii.code, 1);
+  const byFileAscii = Object.fromEntries(rAscii.data.errors.map((e: any) => [e.file, e.rule]));
+  assert.equal(byFileAscii['docs/architecture/01-architecture.md'], undefined);
+  assert.equal(byFileAscii['docs/specs/中文设计.md'], 'doc-name');
+  assert.equal(byFileAscii['docs/loose.md'], 'doc-dir');
+
+  // 切换为 any：中英文子目录文档均通过，但根目录散放文档仍被 doc-dir 阻断。
+  repo.write('.docstrata/config.json', JSON.stringify({ locale: 'zh', docNaming: 'any' }));
+  const initAny = repo.run(['init']);
+  assert.equal(initAny.code, 0, initAny.stderr);
+  assert.match(initAny.stdout, /待归类的文档/);
+  const agentsAny = repo.read('AGENTS.md');
+  assert.doesNotMatch(agentsAny, /中文文件名|ASCII 文件名/);
+
+  const rAny = checkJson(repo);
+  assert.equal(rAny.code, 1);
+  const byFileAny = Object.fromEntries(rAny.data.errors.map((e: any) => [e.file, e.rule]));
+  assert.equal(byFileAny['docs/architecture/01-architecture.md'], undefined);
+  assert.equal(byFileAny['docs/specs/中文设计.md'], undefined);
+  assert.equal(byFileAny['docs/loose.md'], 'doc-dir');
+});
+
+test('init --locale en：生成英文托管模板并默认 docNaming=any，已有 config 不被覆盖', () => {
+  const repo = new Repo({ init: false });
+  const rInit = repo.run(['init', '--locale', 'en']);
+  assert.equal(rInit.code, 0, rInit.stderr);
+
+  const cfg = JSON.parse(repo.read('.docstrata/config.json'));
+  assert.equal(cfg.locale, 'en');
+  assert.equal(cfg.docNaming, 'any');
+
+  repo.write('docs/architecture/01-architecture.md', '# Architecture\n\nDetails.\n');
+  repo.write('src/runtime.ts', 'export const x = 1;\n');
+  repo.run(['index']);
+  repo.commitAll('seed');
+  assert.equal(repo.record('Use Wasm and abi_stable dual plugin runtime', 'Details.', '--sources', 'src/runtime.ts').code, 0);
+
+  const agents = repo.read('AGENTS.md');
+  assert.match(agents, /## Project Context \(docstrata\)/);
+  assert.match(agents, /### ADR list \(1\)/);
+  assert.doesNotMatch(agents, /用中文文件名/);
+
+  const index = repo.read('docs/INDEX.md');
+  assert.match(index, /## ADRs \(1\)/);
+  assert.match(index, /## By code location/);
+
+  const adrReadme = repo.read('docs/adr/README.md');
+  assert.match(adrReadme, /1 active, 1 total\./);
+
+  const chk = checkJson(repo, '--no-write');
+  assert.equal(chk.code, 0, JSON.stringify(chk.data.errors));
+  assert.deepEqual(chk.data.warnings, []);
+
+  // 已有 config 时传不同 --locale 不覆盖原配置，并给出提示。
+  const rReinit = repo.run(['init', '--locale', 'zh']);
+  assert.equal(rReinit.code, 0, rReinit.stderr);
+  assert.match(rReinit.stdout, /未覆盖 locale/);
+  assert.equal(JSON.parse(repo.read('.docstrata/config.json')).locale, 'en');
+});
+
+test('config 与 CLI 校验：非法 locale 或 docNaming 返回错误码 2', () => {
+  const repo = new Repo({ init: false });
+  const badFlag = repo.run(['init', '--locale', 'fr']);
+  assert.equal(badFlag.code, 2);
+  assert.match(badFlag.stderr, /--locale/);
+
+  repo.run(['init']);
+  repo.write('.docstrata/config.json', JSON.stringify({ locale: 'zh-CN' }));
+  const badLocale = repo.run(['check']);
+  assert.equal(badLocale.code, 2);
+  assert.match(badLocale.stderr, /locale/);
+
+  repo.write('.docstrata/config.json', JSON.stringify({ docNaming: 'english' }));
+  const badNaming = repo.run(['check']);
+  assert.equal(badNaming.code, 2);
+  assert.match(badNaming.stderr, /docNaming/);
+});
