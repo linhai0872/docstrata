@@ -12,122 +12,146 @@
   English | <a href="README.md">中文</a>
 </p>
 
-<h1 align="center">docstrata — project-level context management for coding agents</h1>
+<h1 align="center">docstrata</h1>
 
-<p align="center">Record the decisions you make and the pitfalls you hit as entries, on the spot. Deterministic checks keep them recorded, fresh, and in front of the agent.</p>
-
----
-
-## The Problem
-
-Code generation is fast now. The real bottleneck is context.
-
-Every new agent session starts cold. The agent doesn't know why you chose architecture B over A, what you tried and rejected last month, or which module has a subtle constraint that breaks if you touch it wrong. You re-explain. It re-discovers. Old mistakes repeat.
-
-Most developers manage context by hand — a `CONTEXT.md` here, some ADRs there, maybe a shared doc. It works until the project grows. Human memory fades with time and blurs with volume. Three weeks later you can't recall the reasoning; three months later you forgot the decision existed.
-
-Prompting the agent to "remember to write docs" doesn't hold up either: the bigger the project, the more steps the model skips, and whatever does get written silently goes stale as the code moves.
+<p align="center">Record the decisions your code cannot show, so that every later agent session reads them.</p>
 
 ---
 
-## How docstrata Thinks About It
+> docstrata writes its own output in Chinese: CLI messages, the text it adds to `AGENTS.md`, and the skill. It also checks that human-facing docs under `docs/` have Chinese file names. You can turn that check off.
 
-### Only record what the code can't tell you
+## The problem
 
-Things the code already shows (directory layout, module relationships, tech stack) don't need restating: research found that context files redundant with the code don't improve agent success and add about 20% cost ([arXiv:2602.11988](https://arxiv.org/abs/2602.11988)). docstrata manages two kinds of context the code can't reveal:
+Code shows what a project is. Code does not show why. The option you rejected last month is not in the code, and neither is the reason a timeout is 30 seconds. A new agent session knows none of that. You explain it again, and the agent proposes the rejected option again.
 
-- **Decisions**: trade-offs you settled, plus the rejected options and why.
-- **Gotchas**: pitfalls the next agent would hit again: misleading symptoms, non-obvious behavior of external systems.
+Writing docs helps for a while. Then the docs pile up, nobody reads them, and they go stale when the code changes.
 
-### Determinism first
+docstrata records less, and records it in one place:
 
-Anything code can decide is not left to the model: numbering, indexing, `AGENTS.md` entrypoint sync, broken-link detection, empirical-condition checks, and `docs/` taxonomy/naming checks are enforced by the CLI and gated in Git `pre-commit`. The model focuses on judgment: what is worth recording, how to write it, and whether prior test conditions still hold.
+- If you can express something as a test, a type, or a code comment, put it in the code.
+- If a decision cannot go in the code and is costly to reverse, record it as one ADR under `docs/adr/`. One decision per file. The body is usually one paragraph.
+- docstrata writes the list of ADRs into `AGENTS.md`. Every session reads that list at the start.
+- When a decision is reversed, docstrata deletes the old file. Every file in `docs/adr/` is a current decision. Git keeps the history.
 
-### Record on the spot
+## What it consists of
 
-A decision is written down the moment it is made, not recalled at the end of the session. Any form of discussion counts: grilling, design review, or an offhand "let's use X".
+| Part | What it does |
+|---|---|
+| The `docstrata` command | Assigns numbers, generates file names and the ADR list, checks format, and verifies data when you migrate old docs |
+| The skill | Tells the agent what is worth recording, how to write the body, and how to judge whether an old ADR still applies |
+| A Git `pre-commit` hook | Runs `docstrata check --no-write` before each commit. The commit fails when the check finds an error |
 
----
+docstrata writes these files in your project:
 
-## How It Works
+| File | Content |
+|---|---|
+| `docs/adr/NNNN-<title>.md` | One ADR |
+| The docstrata section in `AGENTS.md` | Instructions and the ADR list. docstrata does not change anything outside that section |
+| `CLAUDE.md` | One line, `@AGENTS.md`, so that Claude Code reads the same content |
+| `docs/INDEX.md`, `docs/adr/README.md` | Indexes with links |
+| `.docstrata/config.json` | Configuration |
 
-```
-Initialize    docstrata init → writes AGENTS.md managed block, CLAUDE.md (@AGENTS.md), and git pre-commit hook
-During work   decision / benchmark / pitfall → docstrata record (writes docs/adr/, numbers, syncs INDEX & AGENTS.md)
-Before commit git pre-commit → docstrata check --no-write validates links, test conditions, index sync, and docs/ governance
-```
+## What becomes an ADR
 
-| Artifact | Location | Notes |
-|---|---|---|
-| ADRs (decisions / benchmarks / constraints) | `docs/adr/NNNN-<title>.md` | One active file per entry; `--supersedes` merges rationale into the new ADR, inherits aliases, and removes the old file |
-| Entrypoint & Index | `AGENTS.md`, `CLAUDE.md`, `docs/INDEX.md` | Managed region generated by CLI; handwritten notes live outside markers |
-| Governed Docs | `docs/{specs,guides,architecture,knowledge,archive}/` | Human-readable docs follow project naming rules; external/tool-referenced files exempted via `keepOriginalNames` |
+First check whether the decision can go in the code. If it can, put it there. Otherwise, record an ADR only when all four conditions are true:
 
-Entries carry no status field: a file in `docs/adr/` is a current decision. Frontmatter stores `supersedes`, `aliases`, `sources` (read-before-edit code pointers), and `recheck-when` (trigger to re-test empirical findings).
+1. The decision is costly to reverse.
+2. A reader of the code will wonder why it was done this way.
+3. There was a real alternative, or the conclusion comes from measured data or an external constraint.
+4. The decision is still in effect.
 
-### Works with Matt Pocock's Skills
+If one condition is false, do not record it. The first three conditions come from [Matt Pocock's domain-modeling skill](https://github.com/mattpocock/skills/tree/main/skills/engineering/domain-modeling).
 
-docstrata complements [Matt Pocock's engineering skills](https://github.com/mattpocock/skills): Matt's skills handle execution discipline (TDD, review, grilling); docstrata handles the project context that makes an agent effective. Both share `docs/adr/` (one numbering sequence) and `GLOSSARY.md`; decisions settled during Matt's grilling get recorded on the spot too.
+Measured data must carry its date and sample size. When an agent reads an old ADR, it checks those conditions first. If the conditions still hold, the agent cites the conclusion. If the conditions changed, the agent suggests a new test.
 
----
+## Install
 
-## Installation
+docstrata requires Node.js 18 or later.
 
-**Claude Code (recommended, includes hooks)**
+**Claude Code**
 
 ```
 /plugin install docstrata --marketplace linhai0872/docstrata
 ```
 
-On Claude Code versions before 2.1.275, use two steps: `/plugin marketplace add linhai0872/docstrata`, then `/plugin install docstrata@docstrata`.
+```bash
+npm i -g https://github.com/linhai0872/docstrata/tarball/main
+```
 
-**Other agents (skill + CLI, no hooks)**
+Run both commands. The plugin provides the skill. The commit hook runs in your shell, and it needs the `docstrata` command that the second command installs.
+
+On Claude Code versions before 2.1.275, install the plugin in two steps: `/plugin marketplace add linhai0872/docstrata`, then `/plugin install docstrata@docstrata`.
+
+**Other agents**
 
 ```bash
 npx skills add linhai0872/docstrata
 npm i -g https://github.com/linhai0872/docstrata/tarball/main
 ```
 
-Requires Node.js 18+.
+## Use
 
----
-
-## Usage
-
-Initialize once per project (re-run on existing projects after upgrading to set up `AGENTS.md` and `pre-commit`):
+Initialize once in the project root:
 
 ```bash
-docstrata init        # creates config, writes AGENTS.md / CLAUDE.md, installs pre-commit hook
+docstrata init
 ```
 
-Day to day, record on the spot (use `--supersedes` to replace overturned ADRs):
+This command creates the configuration, writes the docstrata section into `AGENTS.md`, creates or updates `CLAUDE.md`, and installs the `pre-commit` hook. You can run it again at any time.
+
+After that, the agent records a decision when the decision is made:
 
 ```bash
-docstrata record --title "Store sessions in Postgres" --sources "src/session/**" --recheck-when "When adding multi-region failover" <<'EOF'
-Sessions live in Postgres: the team already runs it, and sessions must persist.
-Rejected Redis: sessions are lost on restart.
+docstrata record --title "Store sessions in Postgres" \
+  --sources "src/session/**" \
+  --recheck-when "we deploy to more than one region" <<'EOF'
+Sessions are stored in Postgres. The team already operates Postgres, and sessions must survive a restart.
+Rejected Redis: without persistence enabled, a restart loses all sessions.
 EOF
 ```
 
 Other commands:
 
-| Command | Purpose |
+| Command | What it does |
 |---|---|
-| `docstrata check [--no-write]` | Validate ADRs, empirical conditions, links, entrypoint, and `docs/` governance (`--no-write` is read-only for `pre-commit`) |
-| `docstrata docs` | Read-only inventory of unsorted or non-compliant docs under `docs/` |
-| `docstrata migrate` | Migration plan, hard-token ledger validation, and archiving for legacy docs (`dev.md`, `requirements.md`, …) |
-| `docstrata index` | Rebuild `docs/INDEX.md`, `docs/adr/README.md`, and the `AGENTS.md` managed block |
+| `docstrata check` | Checks ADR format, whether measured data carries its conditions, broken links, the ADR list in `AGENTS.md`, and the directories and file names under `docs/` |
+| `docstrata index` | Regenerates the indexes and the docstrata section in `AGENTS.md` |
+| `docstrata docs` | Lists the docs under `docs/` whose directory or file name breaks the rules |
+| `docstrata migrate` | Splits old docs into ADRs and archives them. Before archiving, it verifies that no date, number, or code identifier was lost |
 
-Configuration lives in `.docstrata/config.json`: optional Claude Code Stop reminder `stopHook` defaults to `off` (also supports `report` or `block`); `docDirs` and `keepOriginalNames` customize governed folders and exempted filenames.
+## Rules for `docs/`
 
----
+`docstrata check` also checks the other documents under `docs/`:
 
-## Design Docs
+- Each document is in one of the fixed subdirectories: `adr/`, `specs/`, `guides/`, `architecture/`, `knowledge/`, `archive/`.
+- Each human-facing document has a Chinese file name.
 
-This project's docs are managed by docstrata itself (in Chinese):
+You can exempt a file that a program or another team refers to by its original name. Set the subdirectories and the exempt names in `.docstrata/config.json`, under `docDirs` and `keepOriginalNames`. To turn this check off, set `docGovernance` to `false`.
+
+## Configuration
+
+Common settings in `.docstrata/config.json`:
+
+| Setting | Default | What it does |
+|---|---|---|
+| `agentsInlineMax` | `30` | When there are more ADRs than this number, `AGENTS.md` lists ADR numbers by code location instead of listing titles |
+| `stopHook` | `off` | Whether Claude Code reminds the agent, at the end of a session, to record a decision it did not record. Other values: `report`, `block` |
+| `docGovernance` | `true` | Whether to check the directories and file names under `docs/` |
+
+## Status
+
+Version 3.0 is a pre-release. The commands and checks are covered by tests. This version has not yet been used in real development sessions over a long period. There is no data yet on whether agents record a decision when they should.
+
+## Relation to Matt Pocock's skills
+
+[Matt Pocock's engineering skills](https://github.com/mattpocock/skills) use the same `docs/adr/` directory, and you can use them together with docstrata. docstrata adds three things: it writes the ADR list into `AGENTS.md`, it deletes the old file when a decision is reversed, and it checks before each commit.
+
+## More documentation
+
+These documents are in Chinese.
 
 | Document | Content |
-|------|------|
-| [Product Intent](docs/prd.md) | Positioning, value principles, scope, roadmap |
-| [Index](docs/INDEX.md) | All active ADRs and code-location pointers |
-| [Skill & Writing Guide](skills/docstrata/SKILL.md) | Admission bar, timeliness rule, on-the-spot recording, and branch pointers |
+|---|---|
+| [docs/prd.md](docs/prd.md) | Positioning, principles, scope, and roadmap |
+| [skills/docstrata/SKILL.md](skills/docstrata/SKILL.md) | The full instructions that the agent reads |
+| [docs/adr/](docs/adr/README.md) | This project's own ADRs |

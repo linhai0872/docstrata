@@ -5,20 +5,21 @@ import { ConfigError } from './config.ts';
 import { repoRoot } from './git.ts';
 import { stop, type HookInput } from './hooks.ts';
 
-const HELP = `docstrata — 管理随仓库走的项目上下文：记录 ADR、同步 AGENTS.md 入口、检查 docs/ 目录与文件名。
+const HELP = `docstrata：把代码里看不出来的决策记成 docs/adr/ 下的 ADR，把 ADR 清单写进 AGENTS.md，并检查 docs/ 的目录和文件名。
 
 日常记录：
   record --title "<结论标题>" [--sources "<glob>"] [--recheck-when "<重查条件>"] [--supersedes <id>] [--alias <旧编号>]
-                         正文从 stdin 传入；--supersedes 写新 ADR、继承旧别名并删除旧文件
+                         正文从 stdin 传入。--supersedes 记一条新 ADR 取代旧的，并删除旧文件
 
 初始化与检查：
-  init                   初始化配置、AGENTS.md 和 CLAUDE.md 入口，以及 git pre-commit 钩子
+  init                   创建配置，把 ADR 清单写进 AGENTS.md，让 CLAUDE.md 引用它，并安装 git pre-commit 钩子
   check [--json] [--no-write]
-                         检查条目、实验条件、断链、入口和 docs/ 目录命名；--no-write 为只读模式，供 pre-commit 使用
-  docs [--json]          只读盘点 docs/ 下待整理或缺少中文名的文档
-  index                  重建 docs/INDEX.md、docs/adr/README.md 和 AGENTS.md 托管区
+                         检查 ADR 的格式、实验数据是否带条件、失效链接、AGENTS.md 清单，以及 docs/ 的目录和文件名。
+                         --no-write 只检查不写文件，供 pre-commit 使用
+  docs [--json]          列出 docs/ 下目录或文件名不符合规则的文档，不修改文件
+  index                  重新生成 docs/INDEX.md、docs/adr/README.md 和 AGENTS.md 中的 docstrata 区段
   migrate [--ledger <文件>...] [--archive <文件>...] [--force]
-                         旧文档迁移计划、生成台账，以及校验硬数据和引用后归档
+                         迁移旧版文档：不带参数时列出计划，--ledger 生成台账，--archive 核对后归档
 
 可选 hook（默认关闭，见 .docstrata/config.json 的 stopHook）：
   hook stop              读取 Claude Code Stop hook 的 stdin JSON
@@ -104,7 +105,7 @@ function main(argv: string[]): Output | null {
   switch (cmd) {
     case 'record':
       if (args.flags.has('status')) {
-        throw new UserError('--status 已取消：docs/adr/ 中的文件就是现行结论。还没有定下来的想法不要记录，定下来之后再运行 docstrata record');
+        throw new UserError('--status 已取消：docs/adr/ 中的文件都是现在有效的结论。还没有定下来的想法不记录，定下来之后再运行 docstrata record');
       }
       return record(root, {
         kind: rest[0] ?? '',

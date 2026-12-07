@@ -138,11 +138,11 @@ export function renderLedger(file: string, text: string): string {
   return [
     `# 迁移台账：${file}`,
     '',
-    `迁移时在每行 → 之后填这个单元的去向。\`docstrata migrate --archive ${file}\` 归档前逐行校验，有未填、无效去向或遗漏硬数据就拒绝归档。去向写法：`,
+    `迁移时在每行 → 之后填这个单元的去向。\`docstrata migrate --archive ${file}\` 归档前会逐行核对。有去向没填、去向无效，或者原文的日期、数值、代码标识符没有出现在去向指向的文档里时，拒绝归档。去向的写法：`,
     '',
-    '- 条目编号或别名：`ADR-0012`、`D12`，多个用逗号分隔',
+    '- ADR 的编号或别名：`ADR-0012`、`D12`，多个用逗号分隔',
     '- 文件路径：`docs/prd.md`，可带章节，例如 `docs/prd.md#需求`',
-    '- 主动舍弃部分硬数据时加注：`ADR-0012（删细节：<理由>）`',
+    '- 有意不保留其中部分数值或标识符时加注：`ADR-0012（删细节：<理由>）`',
     '- `删除：<理由>`，例如 `删除：代码能推出`、`删除：git 可复原`',
     '- `同上`：与上一行相同',
     '',
@@ -171,7 +171,7 @@ function resolveSafeRepoFile(rootReal: string, root: string, relPath: string): {
     return { error: `路径越界（${relPath}）` };
   }
   const abs = join(root, norm);
-  if (!existsSync(abs)) return { error: '不是现有条目，也不是现有文件' };
+  if (!existsSync(abs)) return { error: '不是现有的 ADR，也不是现有的文件' };
   try {
     const real = realpathSync(abs);
     if (real !== rootReal && !real.startsWith(rootReal + sep)) {
@@ -301,7 +301,7 @@ export function checkLedger(
         if (missing.length > 0) {
           const shown = missing.slice(0, 5).map((t) => `\`${t.raw}\``).join('、');
           const extra = missing.length > 5 ? ` 等 ${missing.length} 项` : '';
-          result.invalid.push(`${at} 遗漏硬数据：${shown}${extra} 未出现在目标 ${cleanDest}（补入目标，或在去向后注"（删细节：<理由>）"）`);
+          result.invalid.push(`${at} 遗漏数据：${shown}${extra} 未出现在目标 ${cleanDest}（补入目标，或在去向后注"（删细节：<理由>）"）`);
         }
       }
     }

@@ -102,12 +102,12 @@ export function resolveEntry(entries: Entry[], ref: string): Resolution {
   const normLower = norm.toLowerCase();
   const byAlias = entries.filter((e) => e.aliases.some((a) => normalizeRef(a).toLowerCase() === normLower));
   if (byAlias.length === 1) return { entry: byAlias[0] };
-  if (byAlias.length > 1) return { error: `别名 ${ref} 对应多个条目：${byAlias.map((e) => e.id).join('、')}` };
+  if (byAlias.length > 1) return { error: `别名 ${ref} 对应多条 ADR：${byAlias.map((e) => e.id).join('、')}` };
   if (/^\d+$/.test(ref.trim())) {
     const byNum = entries.filter((e) => e.num === Number(ref));
     if (byNum.length === 1) return { entry: byNum[0] };
   }
-  return { error: `找不到条目：${ref}` };
+  return { error: `找不到 ADR：${ref}` };
 }
 
 // 编号从现有条目以及历史被取代/别名中的最大 ADR 编号递增，避免删旧后复用已用编号。

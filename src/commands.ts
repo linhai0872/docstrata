@@ -165,7 +165,7 @@ export function record(root: string, a: RecordArgs): Output {
 
   const lines = [`已记录 ${id}：${file}`];
   if (replaced.length) {
-    lines.push(`已取代并删除旧条：${replaced.map((e) => e.id).join('、')}（旧编号与别名已由 ${id} 继承）`);
+    lines.push(`已取代并删除：${replaced.map((e) => e.id).join('、')}（它们的编号和别名现在指向 ${id}）`);
   }
   if (danglingRefs.length) {
     lines.push(`注意：以下位置仍直接引用了已删除的旧文件名，请改为指向 ${file}：`, ...danglingRefs);
@@ -225,17 +225,17 @@ export function docs(root: string, json: boolean): Output {
 const LEGACY: { file: string; plan: string }[] = [
   {
     file: 'docs/requirements.md',
-    plan: '每个有效 "### D<n>" 决策 → record --alias D<n>；已推翻的旧决策把旧做法并入现行 ADR 并一并继承旧 D<n> 别名；Background / Goals / R<n> 需求 → docs/prd.md',
+    plan: '仍然有效的 "### D<n>" 决策用 record --alias D<n> 记成 ADR。已经被推翻的决策写进取代它的 ADR，旧的 D<n> 也传给 --alias。背景、目标和 R<n> 需求并入 docs/prd.md',
   },
-  { file: 'docs/dev.md', plan: '关键决策、被否方案、实测结论与代码反映不出的坑 → record 进 docs/adr/（带日期/样本条件或 --recheck-when）；代码能推出的说明删除' },
-  { file: 'docs/wiki.md', plan: '不迁移（代码能推出），直接归档' },
-  { file: 'docs/repo-wiki.md', plan: '不迁移（代码能推出），直接归档' },
+  { file: 'docs/dev.md', plan: '能写进代码的内容写成注释或测试。满足记录条件的决策、被否决的方案和实测数据用 record 记成 ADR，数据带上日期和样本量。其余内容不保留' },
+  { file: 'docs/wiki.md', plan: '内容可以从代码看出来，不迁移，直接归档' },
+  { file: 'docs/repo-wiki.md', plan: '内容可以从代码看出来，不迁移，直接归档' },
 ];
 
 function legacyFiles(root: string): { file: string; plan: string; lines: number }[] {
   const items = [...LEGACY];
   if (existsSync(join(root, INDEX_FILE)) && !hasValidGeneratedRegion(readFileSync(join(root, INDEX_FILE), 'utf8'))) {
-    items.push({ file: INDEX_FILE, plan: '旧格式 INDEX：归档，由 docstrata index 重新生成' });
+    items.push({ file: INDEX_FILE, plan: '手写的索引，直接归档。归档后由 docstrata index 重新生成' });
   }
   return items
     .filter((i) => existsSync(join(root, i.file)))
@@ -348,7 +348,7 @@ export function init(root: string): Output {
   const unsorted = scanDocsGovernance(root).filter((d) => d.status !== 'ok' && !legacy.some((l) => l.file === d.file));
 
   if (legacy.length === 0 && gotchas.length === 0 && unsorted.length === 0) {
-    lines.push('初始化完成。之后拍板取舍、得出实测结论或踩坑时当场运行 docstrata record。');
+    lines.push('初始化完成。记录条件和写法见 AGENTS.md 中的 docstrata 区段。');
     return { out: lines.join('\n'), code: 0 };
   }
 
@@ -357,11 +357,11 @@ export function init(root: string): Output {
     const total = legacy.reduce((n, i) => n + i.lines, 0);
     const summary = legacy.map((i) => `${i.file}（${i.lines} 行）`).join('、');
     if (legacy.length <= config.autoMigrateMaxFiles && total <= config.autoMigrateMaxLines) {
-      lines.push(`检测到旧 context：${summary}。规模小，可立即按计划转换：`, migratePlan(legacy));
+      lines.push(`检测到旧版文档：${summary}。可以按下面的计划迁移：`, migratePlan(legacy));
     } else {
       lines.push(
-        `检测到旧 context：${summary}，共 ${total} 行，超过自动转换上限（${config.autoMigrateMaxFiles} 个文件 / ${config.autoMigrateMaxLines} 行）。`,
-        '先向用户说明规模并确认，再运行 docstrata migrate 查看逐文件计划。',
+        `检测到旧版文档：${summary}，共 ${total} 行，超过了不必先确认的规模（${config.autoMigrateMaxFiles} 个文件 / ${config.autoMigrateMaxLines} 行）。`,
+        '先向用户说明规模，得到确认后运行 docstrata migrate 查看每个文件的计划。',
       );
     }
   }
@@ -377,7 +377,7 @@ export function init(root: string): Output {
 function migratePlan(legacy: { file: string; plan: string; lines: number }[]): string {
   return [
     ...legacy.map((i, n) => `${n + 1}. ${i.file}（${i.lines} 行）：${i.plan}`),
-    '逐节拆分方法见 docstrata skill 的 references/migrate.md。先运行 docstrata migrate --ledger <文件> 生成台账，逐节拆分并填去向，完成后运行 docstrata migrate --archive <文件> 校验硬数据并归档，最后运行 docstrata check。',
+    '逐节拆分方法见 docstrata skill 的 references/migrate.md。先运行 docstrata migrate --ledger <文件> 生成台账，逐节拆分并填去向，完成后运行 docstrata migrate --archive <文件> 核对并归档，最后运行 docstrata check。',
   ].join('\n');
 }
 
@@ -385,7 +385,7 @@ export function migrate(root: string, archive: string[], force: boolean): Output
   if (!isInitialized(root)) throw new UserError('先运行 docstrata init');
   if (archive.length === 0) {
     const legacy = legacyFiles(root);
-    if (legacy.length === 0) return { out: '没有需要迁移的旧 context。', code: 0 };
+    if (legacy.length === 0) return { out: '没有需要迁移的旧版文档。', code: 0 };
     return { out: `迁移计划（逐文件、逐节执行）：\n${migratePlan(legacy)}`, code: 0 };
   }
   const entries = loadEntries(root);
@@ -406,12 +406,12 @@ export function migrate(root: string, archive: string[], force: boolean): Output
   const problems: string[] = [];
   for (const { file, missing, refs, refList, ledger } of checks) {
     problems.push(...ledger);
-    if (missing.length) problems.push(`${file} 里这些决策还没有对应有效条目（按别名匹配）：${missing.join('、')}。补录或继承别名后再归档。`);
+    if (missing.length) problems.push(`${file} 中的这些决策还没有对应的 ADR（按别名查找）：${missing.join('、')}。用 --alias 记录它们之后再归档。`);
     if (refs.length) {
       problems.push(
         `${file} 归档后，这些位置的引用会失效：`,
         ...refList,
-        `逐处改为指向对应条目，或指向归档路径 docs/archive/${basename(file)}，再归档。`,
+        `逐处改为指向对应的 ADR，或者指向归档后的路径 docs/archive/${basename(file)}，再归档。`,
       );
     }
   }

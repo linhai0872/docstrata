@@ -28,7 +28,7 @@ test('AGENTS.md 清单每行只有编号、标题和代码路径，不带链接�
   assert.doesNotMatch(agents, /INDEX\.md/);
   assert.match(agents, /`docs\/adr\/`/);
   // 每个会话都会读到入口，所以记录的门槛写在这里，而不是只写在 skill 里。
-  assert.match(agents, /能就写进代码/);
+  assert.match(agents, /能写进代码就写进代码/);
   assert.match(agents, /改回去的代价高/);
 });
 
@@ -61,7 +61,7 @@ test('兼容旧位置参数 decision / gotcha，均写入 docs/adr/', () => {
   assert.ok(!existsSync(join(repo.root, 'docs/gotchas')));
 });
 
-test('与 Matt 已有 ADR 混排：沿用序列，无 frontmatter 的 ADR 是有效条目，原文不被改动', () => {
+test('与 Matt 已有 ADR 混排：沿用序列，无 frontmatter 的 ADR 正常列入，原文不被改动', () => {
   const repo = new Repo();
   repo.write('docs/adr/0001-use-ts.md', '# Use TypeScript\n\nWe use TS because the team knows it.\n');
   repo.write('docs/adr/0002-new-db.md', '# New DB\n\nPostgres.\n');
@@ -70,7 +70,7 @@ test('与 Matt 已有 ADR 混排：沿用序列，无 frontmatter 的 ADR 是有
   const json = JSON.parse(repo.run(['check', '--json']).stdout);
   assert.deepEqual(json.entries.map((e: any) => e.id), ['ADR-0001', 'ADR-0002', 'ADR-0003']);
   assert.equal(json.errors.length, 0, JSON.stringify(json.errors));
-  // 文件在 docs/adr/ 中就是有效条目，输出里不再有状态。
+  // 文件在 docs/adr/ 中就是现在有效的结论，输出里不再有状态。
   assert.ok(json.entries.every((e: any) => !('status' in e)));
   assert.doesNotMatch(repo.read('docs/adr/README.md'), /accepted/);
   assert.equal(repo.read('docs/adr/0001-use-ts.md'), '# Use TypeScript\n\nWe use TS because the team knows it.\n');
@@ -105,7 +105,7 @@ test('supersede：并新删旧，拒绝删除脏文件，新条目继承旧编�
   repo.commitAll('commit edit');
   const r = repo.record('新方案', '改用 B。旧方案 A 因延迟过高被否决。', '--supersedes', 'GOTCHA-3');
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /已取代并删除旧条：ADR-0001/);
+  assert.match(r.stdout, /已取代并删除：ADR-0001/);
   assert.ok(!existsSync(join(repo.root, 'docs/adr/0001-旧方案.md')));
   const next = repo.read('docs/adr/0002-新方案.md');
   assert.match(next, /supersedes: \[ADR-0001\]/);
@@ -142,16 +142,16 @@ test('AGENTS.md 含行内代码里的标记示例时不被误覆盖', () => {
   assert.match(after, /## 项目上下文（docstrata）/);
 });
 
-test('AGENTS.md 在有效 ADR 超过 agentsInlineMax 时折叠为代码路径索引 + INDEX 指针', () => {
+test('AGENTS.md 在 ADR 超过 agentsInlineMax 时改为按代码位置列出编号，并指向 INDEX', () => {
   const repo = new Repo();
   repo.write('.docstrata/config.json', JSON.stringify({ agentsInlineMax: 2 }));
   repo.write('src/a.ts', 'a\n');
   repo.record('决策一', '一。', '--sources', 'src/a.ts');
   repo.record('决策二', '二。');
-  assert.match(repo.read('AGENTS.md'), /现行 ADR（2 条/);
+  assert.match(repo.read('AGENTS.md'), /^### ADR（2 条）$/m);
   repo.record('决策三', '三。');
   const agents = repo.read('AGENTS.md');
-  assert.match(agents, /按代码位置索引（共 3 条现行 ADR/);
+  assert.match(agents, /^### 按代码位置查 ADR（共 3 条）$/m);
   assert.match(agents, /- `src\/a\.ts`：ADR-0001/);
   assert.doesNotMatch(agents, /决策三/);
 });

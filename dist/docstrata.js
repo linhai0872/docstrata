@@ -281,12 +281,12 @@ function resolveEntry(entries, ref) {
   const normLower = norm.toLowerCase();
   const byAlias = entries.filter((e) => e.aliases.some((a) => normalizeRef(a).toLowerCase() === normLower));
   if (byAlias.length === 1) return { entry: byAlias[0] };
-  if (byAlias.length > 1) return { error: `\u522B\u540D ${ref} \u5BF9\u5E94\u591A\u4E2A\u6761\u76EE\uFF1A${byAlias.map((e) => e.id).join("\u3001")}` };
+  if (byAlias.length > 1) return { error: `\u522B\u540D ${ref} \u5BF9\u5E94\u591A\u6761 ADR\uFF1A${byAlias.map((e) => e.id).join("\u3001")}` };
   if (/^\d+$/.test(ref.trim())) {
     const byNum = entries.filter((e) => e.num === Number(ref));
     if (byNum.length === 1) return { entry: byNum[0] };
   }
-  return { error: `\u627E\u4E0D\u5230\u6761\u76EE\uFF1A${ref}` };
+  return { error: `\u627E\u4E0D\u5230 ADR\uFF1A${ref}` };
 }
 function nextNumber(entries) {
   let max = 0;
@@ -408,8 +408,8 @@ var BEGIN_LINE_RE = /^[ \t]*<!-- docstrata:begin[^\n]*-->[ \t]*$/m;
 var END_LINE_RE = /^[ \t]*<!-- docstrata:end -->[ \t]*$/m;
 var INDEX_FILE = "docs/INDEX.md";
 var AGENTS_FILE = "AGENTS.md";
-var ADR_README_HEAD = "# \u9879\u76EE\u51B3\u7B56\u4E0E\u7ECF\u9A8C\u8BB0\u5F55\uFF08`docs/adr/`\uFF09\n\n\u8BB0\u5F55\u4EE3\u7801\u91CC\u770B\u4E0D\u51FA\u6765\u7684\u5173\u952E\u51B3\u7B56\u3001\u88AB\u5426\u65B9\u6848\u3001\u5B9E\u9A8C\u6570\u636E\u548C\u5916\u90E8\u9650\u5236\u3002\n";
-var INDEX_HEAD = "# INDEX\n\n\u672C\u9879\u76EE\u7684\u4E0A\u4E0B\u6587\u7D22\u5F15\u3002\u51B3\u7B56\u3001\u5B9E\u9A8C\u6570\u636E\u548C\u8E29\u5751\u7EDF\u4E00\u653E\u5728 `docs/adr/`\uFF0C\u4E00\u6761\u4E00\u4E2A\u6587\u4EF6\uFF1B\u6539\u52A8\u67D0\u6761 `sources` \u8986\u76D6\u7684\u4EE3\u7801\u524D\uFF0C\u5148\u6253\u5F00\u5BF9\u5E94\u6761\u76EE\u6838\u5BF9\u5F53\u65F6\u7684\u6761\u4EF6\u3002\n";
+var ADR_README_HEAD = "# \u9879\u76EE\u51B3\u7B56\u4E0E\u7ECF\u9A8C\u8BB0\u5F55\uFF08`docs/adr/`\uFF09\n\n\u8FD9\u91CC\u8BB0\u5F55\u4EE3\u7801\u91CC\u770B\u4E0D\u51FA\u6765\u7684\u51B3\u7B56\u3001\u88AB\u5426\u51B3\u7684\u65B9\u6848\u3001\u5B9E\u9A8C\u6570\u636E\u548C\u5916\u90E8\u9650\u5236\u3002\u6BCF\u4E2A\u6587\u4EF6\u662F\u4E00\u6761\u73B0\u5728\u4ECD\u7136\u6709\u6548\u7684\u7ED3\u8BBA\u3002\n";
+var INDEX_HEAD = "# INDEX\n\n\u672C\u9879\u76EE\u6587\u6863\u7684\u7D22\u5F15\u3002\u4EE3\u7801\u91CC\u770B\u4E0D\u51FA\u6765\u7684\u51B3\u7B56\u3001\u5B9E\u9A8C\u6570\u636E\u548C\u5916\u90E8\u9650\u5236\u8BB0\u5728 `docs/adr/`\uFF0C\u4E00\u6761\u7ED3\u8BBA\u4E00\u4E2A\u6587\u4EF6\u3002\u4FEE\u6539\u4E0B\u9762\u201C\u6309\u4EE3\u7801\u4F4D\u7F6E\u201D\u5217\u51FA\u7684\u6587\u4EF6\u4E4B\u524D\uFF0C\u5148\u6253\u5F00\u5BF9\u5E94\u7684 ADR\uFF0C\u6838\u5BF9\u5B83\u8BB0\u5F55\u7684\u6761\u4EF6\u3002\n";
 var AGENTS_HEAD = "# \u9879\u76EE\u534F\u4F5C\u8BF4\u660E\n";
 function findGeneratedRegion(text) {
   const b = BEGIN_LINE_RE.exec(text);
@@ -435,7 +435,7 @@ ${END}
   if (existing === null) return `${head}
 ${region}`;
   const state = findGeneratedRegion(existing);
-  if (state.kind === "malformed") throw new Error(`\u6258\u7BA1\u533A\u6807\u8BB0\u6B8B\u7F3A\uFF1A${state.reason}`);
+  if (state.kind === "malformed") throw new Error(`docstrata \u533A\u6BB5\u7684\u6807\u8BB0\u4E0D\u5B8C\u6574\uFF1A${state.reason}`);
   if (state.kind === "none") return `${existing.trimEnd()}
 
 ${region}`;
@@ -481,7 +481,7 @@ function readmeLine(e) {
 }
 function renderReadme(entries) {
   const active = entries.filter(isActive).length;
-  if (entries.length === 0) return "\u6682\u65E0\u6761\u76EE\u3002";
+  if (entries.length === 0) return "\u8FD8\u6CA1\u6709 ADR\u3002";
   return [`\u6709\u6548 ${active} \u6761\uFF0C\u5171 ${entries.length} \u6761\u3002`, "", ...entries.map(readmeLine)].join("\n");
 }
 function otherDocs(root, config) {
@@ -534,15 +534,15 @@ function renderIndex(root, entries) {
   const config = loadConfig(root);
   const out = [];
   const active = entries.filter(isActive);
-  out.push(`## \u6709\u6548 ADR \xB7 adr/\uFF08${active.length} \u6761\uFF09`, "");
-  if (active.length === 0) out.push("\u6682\u65E0\u6709\u6548\u6761\u76EE\u3002");
+  out.push(`## ADR\uFF08${active.length} \u6761\uFF09`, "");
+  if (active.length === 0) out.push("\u8FD8\u6CA1\u6709 ADR\u3002");
   for (const e of active) {
     const rel = `adr/${e.file.split("/").pop()}`;
     out.push(`- [${e.id}](${encodeLinkTarget(rel)}) ${sanitizeInline(e.title)}${recheckHint(e)}`);
   }
   out.push("");
   const located = locationLines(active);
-  if (located.length) out.push("## \u6309\u4EE3\u7801\u4F4D\u7F6E \xB7 \u6539\u52A8\u8FD9\u4E9B\u6587\u4EF6\u524D\uFF0C\u5148\u6253\u5F00\u5BF9\u5E94\u6761\u76EE", "", ...located, "");
+  if (located.length) out.push("## \u6309\u4EE3\u7801\u4F4D\u7F6E", "", "\u4FEE\u6539\u8FD9\u4E9B\u6587\u4EF6\u4E4B\u524D\uFF0C\u5148\u6253\u5F00\u5BF9\u5E94\u7684 ADR\u3002", "", ...located, "");
   const docs2 = otherDocs(root, config);
   if (docs2.length) out.push("## \u5176\u4ED6\u6587\u6863", "", ...docs2);
   return out.join("\n");
@@ -552,22 +552,23 @@ function renderAgentsBlock(entries, config) {
   const out = [
     "## \u9879\u76EE\u4E0A\u4E0B\u6587\uFF08docstrata\uFF09",
     "",
-    "- \u5B9A\u4E0B\u4E86\u65B9\u6848\u53D6\u820D\u3001\u6D4B\u51FA\u4E86\u5173\u952E\u6570\u636E\uFF0C\u6216\u53D1\u73B0\u4E86\u5916\u90E8\u9650\u5236\u65F6\uFF0C\u5148\u770B\u5B83\u80FD\u5426\u5199\u6210\u6D4B\u8BD5\u3001\u7C7B\u578B\u6216\u4EE3\u7801\u65C1\u7684\u6CE8\u91CA\uFF0C\u80FD\u5C31\u5199\u8FDB\u4EE3\u7801\u3002\u5199\u4E0D\u8FDB\u4EE3\u7801\uFF0C\u5E76\u4E14\u540C\u65F6\u6EE1\u8DB3\u4EE5\u4E0B\u4E09\u70B9\u65F6\uFF0C\u624D\u8FD0\u884C `docstrata record` \u8BB0\u6210 ADR\uFF08\u5199\u6CD5\u89C1 `docstrata` skill\uFF09\uFF1A\u4EE5\u540E\u6539\u56DE\u53BB\u7684\u4EE3\u4EF7\u9AD8\uFF1B\u8BFB\u4EE3\u7801\u7684\u4EBA\u4F1A\u60F3\u77E5\u9053\u4E3A\u4EC0\u4E48\u8FD9\u6837\u505A\uFF1B\u5F53\u65F6\u6709\u522B\u7684\u53EF\u884C\u65B9\u6848\uFF0C\u6216\u8005\u7ED3\u8BBA\u6765\u81EA\u5B9E\u6D4B\u6570\u636E\u548C\u5916\u90E8\u9650\u5236\u3002\u8BB0\u5B8C\u5728\u6536\u5C3E\u65F6\u7528\u4E00\u53E5\u8BDD\u544A\u8BC9\u7528\u6237\u8BB0\u4E86\u4EC0\u4E48\u3002",
-    "- \u89E6\u53CA\u4E0B\u65B9\u5217\u51FA\u7684\u7ED3\u8BBA\u6216\u6539\u52A8\u5BF9\u5E94\u4EE3\u7801\u8DEF\u5F84\u524D\uFF0C\u5148\u6253\u5F00\u90A3\u6761 ADR \u6838\u5BF9\u5F53\u65F6\u7684\u6D4B\u8BD5\u6761\u4EF6\u3002\u6761\u4EF6\u6CA1\u53D8\u5C31\u6309\u65E2\u6709\u7ED3\u8BBA\u529D\u963B\u91CD\u63D0\uFF1B\u6761\u4EF6\u53D8\u4E86\u5C31\u8BF4\u660E\u539F\u7ED3\u8BBA\u6D4B\u4E8E\u65E7\u6761\u4EF6\uFF0C\u5EFA\u8BAE\u5148\u505A\u5C0F\u6837\u672C\u91CD\u6D4B\uFF1B\u7ED3\u8BBA\u88AB\u63A8\u7FFB\u65F6\u7528 `--supersedes` \u66F4\u65B0\u3002",
-    `- \`docs/\` \u4E0B\u7684\u6587\u6863\u6309\u7528\u9014\u653E\u8FDB\u56FA\u5B9A\u5B50\u76EE\u5F55\uFF08${config.docDirs.map((d) => `\`${d}/\``).join("\u3001")}\uFF09\uFF0C\u7531\u4EBA\u9605\u8BFB\u7684\u6587\u6863\u4F7F\u7528\u4E2D\u6587\u6587\u4EF6\u540D\uFF0C\u7A0B\u5E8F\u6216\u8DE8\u56E2\u961F\u6309\u539F\u540D\u5F15\u7528\u7684\u6587\u4EF6\u9664\u5916\uFF1B\u63D0\u4EA4\u524D\u5148\u901A\u8FC7 \`docstrata check\`\u3002`,
+    "- \u5B9A\u4E0B\u65B9\u6848\u53D6\u820D\u3001\u6D4B\u51FA\u5173\u952E\u6570\u636E\u6216\u53D1\u73B0\u5916\u90E8\u9650\u5236\u65F6\uFF0C\u5148\u770B\u5B83\u80FD\u5426\u5199\u6210\u6D4B\u8BD5\u3001\u7C7B\u578B\u6216\u4EE3\u7801\u65C1\u7684\u6CE8\u91CA\u3002\u80FD\u5199\u8FDB\u4EE3\u7801\u5C31\u5199\u8FDB\u4EE3\u7801\u3002",
+    "- \u5199\u4E0D\u8FDB\u4EE3\u7801\u7684\u5185\u5BB9\uFF0C\u540C\u65F6\u6EE1\u8DB3\u8FD9\u51E0\u70B9\u624D\u7528 `docstrata record` \u8BB0\u6210 ADR\uFF1A\u6539\u56DE\u53BB\u7684\u4EE3\u4EF7\u9AD8\uFF0C\u8BFB\u4EE3\u7801\u7684\u4EBA\u4F1A\u60F3\u77E5\u9053\u539F\u56E0\uFF0C\u5F53\u65F6\u6709\u522B\u7684\u53EF\u884C\u65B9\u6848\u6216\u8005\u7ED3\u8BBA\u6765\u81EA\u5B9E\u6D4B\u6570\u636E\u548C\u5916\u90E8\u9650\u5236\u3002\u62FF\u4E0D\u51C6\u65F6\u4E0D\u8BB0\u3002\u8BB0\u5B8C\u540E\u5728\u56DE\u590D\u672B\u5C3E\u7528\u4E00\u53E5\u8BDD\u544A\u8BC9\u7528\u6237\u8BB0\u4E86\u4EC0\u4E48\u3002\u5199\u6CD5\u89C1 `docstrata` skill\u3002",
+    "- \u63D0\u51FA\u65B9\u6848\u6216\u4FEE\u6539\u4EE3\u7801\u4E4B\u524D\uFF0C\u5148\u770B\u4E0B\u9762\u7684\u6E05\u5355\u3002\u6709\u76F8\u5173\u7684 ADR \u65F6\u6253\u5F00\u5168\u6587\uFF0C\u6838\u5BF9\u5B83\u8BB0\u5F55\u7684\u65E5\u671F\u548C\u6D4B\u8BD5\u6761\u4EF6\u3002\u6761\u4EF6\u6CA1\u53D8\uFF0C\u5C31\u5F15\u7528\u539F\u7ED3\u8BBA\uFF0C\u5E76\u8BF4\u660E\u5F53\u65F6\u5426\u51B3\u5176\u4ED6\u65B9\u6848\u7684\u539F\u56E0\u3002\u6761\u4EF6\u53D8\u4E86\uFF0C\u5C31\u8BF4\u660E\u539F\u7ED3\u8BBA\u53EA\u9002\u7528\u4E8E\u65E7\u6761\u4EF6\uFF0C\u5E76\u5EFA\u8BAE\u5148\u505A\u5C0F\u6837\u672C\u91CD\u6D4B\u3002\u7ED3\u8BBA\u88AB\u63A8\u7FFB\u65F6\uFF0C\u7528 `--supersedes` \u8BB0\u4E00\u6761\u65B0 ADR\u3002",
+    `- \`docs/\` \u4E0B\u7684\u6587\u6863\u653E\u8FDB\u8FD9\u4E9B\u5B50\u76EE\u5F55\uFF1A${config.docDirs.map((d) => `\`${d}/\``).join("\u3001")}\u3002\u7ED9\u4EBA\u9605\u8BFB\u7684\u6587\u6863\u7528\u4E2D\u6587\u6587\u4EF6\u540D\uFF0C\u88AB\u7A0B\u5E8F\u6216\u5176\u4ED6\u56E2\u961F\u6309\u539F\u540D\u5F15\u7528\u7684\u6587\u4EF6\u9664\u5916\u3002\u63D0\u4EA4\u524D\u8FD0\u884C \`docstrata check\`\u3002`,
     ""
   ];
   if (active.length === 0) {
-    out.push("\u5F53\u524D\u6682\u65E0 ADR\u3002");
+    out.push("\u8FD8\u6CA1\u6709 ADR\u3002");
     return out.join("\n");
   }
   if (active.length <= config.agentsInlineMax) {
-    out.push(`### \u73B0\u884C ADR\uFF08${active.length} \u6761\uFF09`, "", "\u5168\u6587\u5728 `docs/adr/` \u4E0B\uFF0C\u6587\u4EF6\u540D\u4EE5\u7F16\u53F7\u5F00\u5934\u3002", "");
+    out.push(`### ADR\uFF08${active.length} \u6761\uFF09`, "", "\u5168\u6587\u5728 `docs/adr/` \u4E0B\uFF0C\u6587\u4EF6\u540D\u4EE5\u7F16\u53F7\u5F00\u5934\u3002", "");
     for (const e of active) {
       out.push(`- ${e.id} ${sanitizeInline(e.title)}${sourceHint(e)}`);
     }
   } else {
-    out.push(`### \u6309\u4EE3\u7801\u4F4D\u7F6E\u7D22\u5F15\uFF08\u5171 ${active.length} \u6761\u73B0\u884C ADR \xB7 \u5B8C\u6574\u6E05\u5355\u89C1 [docs/INDEX.md](docs/INDEX.md)\uFF09`, "");
+    out.push(`### \u6309\u4EE3\u7801\u4F4D\u7F6E\u67E5 ADR\uFF08\u5171 ${active.length} \u6761\uFF09`, "", "\u5E26\u6807\u9898\u7684\u5B8C\u6574\u6E05\u5355\u89C1 [docs/INDEX.md](docs/INDEX.md)\u3002", "");
     const located = locationLines(active);
     if (located.length) out.push(...located);
     else out.push("\u89C1 [docs/INDEX.md](docs/INDEX.md)\u3002");
@@ -886,16 +887,16 @@ function runCheck(root, entries, inGit, opts = {}) {
     const bodyWithoutTitle = e.body.replace(/^#\s+.*$/m, "").trim();
     if (!bodyWithoutTitle) err(e.file, "empty-body", "\u6B63\u6587\u4E3A\u7A7A\uFF1A\u5199\u6E05\u7ED3\u8BBA\u4E0E\u7406\u7531");
     if (!isActive(e)) {
-      err(e.file, "inactive-entry", `\u6761\u76EE\u6807\u6CE8\u4E86\u72B6\u6001 "${e.status}"\uFF0C\u800C docs/adr/ \u4E2D\u7684\u6587\u4EF6\u4E00\u5F8B\u89C6\u4E3A\u73B0\u884C\u7ED3\u8BBA\uFF1A\u7ED3\u8BBA\u4ECD\u7136\u6709\u6548\u5C31\u53BB\u6389\u8FD9\u4E00\u884C\u72B6\u6001\uFF1B\u5DF2\u7ECF\u5931\u6548\u6216\u8FD8\u6CA1\u6709\u5B9A\u4E0B\u6765\u5C31\u5220\u9664\u672C\u6587\u4EF6\uFF08\u6709\u4EF7\u503C\u7684\u88AB\u5426\u65B9\u6848\u548C\u8BC1\u636E\u5148\u5E76\u5165\u73B0\u884C ADR\uFF09`);
+      err(e.file, "inactive-entry", `\u8FD9\u6761 ADR \u6807\u6CE8\u4E86\u72B6\u6001 "${e.status}"\u3002docs/adr/ \u4E2D\u7684\u6587\u4EF6\u90FD\u88AB\u5F53\u4F5C\u73B0\u5728\u6709\u6548\u7684\u7ED3\u8BBA\u3002\u7ED3\u8BBA\u4ECD\u7136\u6709\u6548\u65F6\uFF0C\u53BB\u6389\u8FD9\u4E00\u884C\u72B6\u6001\u3002\u7ED3\u8BBA\u5DF2\u7ECF\u5931\u6548\u6216\u8FD8\u6CA1\u6709\u5B9A\u4E0B\u6765\u65F6\uFF0C\u5220\u9664\u8FD9\u4E2A\u6587\u4EF6\uFF0C\u5220\u9664\u524D\u628A\u4ECD\u6709\u4EF7\u503C\u7684\u88AB\u5426\u51B3\u65B9\u6848\u548C\u6570\u636E\u5E76\u5165\u53D6\u4EE3\u5B83\u7684 ADR`);
     } else if (e.supersededBy) {
-      err(e.file, "inactive-entry", `\u6761\u76EE\u5E26\u6709 superseded-by\uFF08${e.supersededBy}\uFF09\uFF0C\u8BF4\u660E\u5DF2\u88AB\u53D6\u4EE3\uFF1A\u8BF7\u5408\u5E76\u5230\u73B0\u884C ADR \u540E\u5220\u9664\u672C\u6587\u4EF6\uFF0C\u6216\u6E05\u9664\u8BE5\u5B57\u6BB5`);
+      err(e.file, "inactive-entry", `\u8FD9\u6761 ADR \u5E26\u6709 superseded-by\uFF08${e.supersededBy}\uFF09\uFF0C\u8BF4\u660E\u5B83\u5DF2\u7ECF\u88AB\u53D6\u4EE3\u3002\u628A\u4ECD\u6709\u4EF7\u503C\u7684\u5185\u5BB9\u5E76\u5165 ${e.supersededBy} \u540E\u5220\u9664\u8FD9\u4E2A\u6587\u4EF6\uFF1B\u5B83\u4ECD\u7136\u6709\u6548\u65F6\uFF0C\u53BB\u6389\u8FD9\u4E2A\u5B57\u6BB5`);
     }
     for (const a of e.aliases) {
       const key = normalizeRef(a).toLowerCase();
       const owner = aliasOwner.get(key);
       if (owner && owner !== e.id) err(e.file, "alias", `\u522B\u540D ${a} \u5DF2\u88AB ${owner} \u4F7F\u7528`);
       if (byId.has(normalizeRef(a)) && byId.get(normalizeRef(a))?.id !== e.id) {
-        err(e.file, "alias", `\u522B\u540D ${a} \u4E0E\u73B0\u884C\u6761\u76EE\u7F16\u53F7\u51B2\u7A81`);
+        err(e.file, "alias", `\u522B\u540D ${a} \u4E0E\u53E6\u4E00\u6761 ADR \u7684\u7F16\u53F7\u76F8\u540C`);
       }
       aliasOwner.set(key, e.id);
     }
@@ -925,7 +926,7 @@ function runCheck(root, entries, inGit, opts = {}) {
         warn(
           e.file,
           "stale-note",
-          "\u6709\u6548\u6761\u76EE\u6B63\u6587\u91CC\u6709 [\u8FC7\u671F] \u6CE8\u91CA\uFF1A\u8BFB\u8005\u4F1A\u628A\u65E7\u7ED3\u8BBA\u5F53\u6210\u73B0\u884C\u7ED3\u8BBA\u3002\u628A\u6B63\u6587\u6539\u5199\u6210\u73B0\u884C\u7ED3\u8BBA\uFF0C\u6216\u7528 --supersedes \u53D6\u4EE3\u5E76\u5220\u9664\u65E7\u6761",
+          "\u6B63\u6587\u91CC\u6709 [\u8FC7\u671F] \u6807\u6CE8\uFF0C\u8BFB\u8005\u5206\u4E0D\u6E05\u54EA\u53E5\u662F\u73B0\u5728\u7684\u7ED3\u8BBA\u3002\u628A\u6B63\u6587\u6539\u5199\u6210\u73B0\u5728\u7684\u7ED3\u8BBA\uFF0C\u6216\u8005\u7528 --supersedes \u8BB0\u4E00\u6761\u65B0 ADR \u53D6\u4EE3\u5B83",
           offset + i + 1
         );
       });
@@ -945,18 +946,18 @@ function runCheck(root, entries, inGit, opts = {}) {
   }
   const agentsPath = join6(root, AGENTS_FILE);
   if (!existsSync6(agentsPath)) {
-    err(AGENTS_FILE, "entrypoint", "\u7F3A\u5C11 AGENTS.md \u5165\u53E3\u6587\u4EF6\uFF1A\u8FD0\u884C docstrata init \u5199\u5165\u5165\u53E3\u6307\u5F15");
+    err(AGENTS_FILE, "entrypoint", "\u7F3A\u5C11 AGENTS.md\uFF1A\u8FD0\u884C docstrata init \u521B\u5EFA\u5B83\u5E76\u5199\u5165 ADR \u6E05\u5355");
   } else {
     const marker = findGeneratedRegion(readFileSync5(agentsPath, "utf8"));
-    if (marker.kind === "none") err(AGENTS_FILE, "entrypoint", "AGENTS.md \u7F3A\u5C11 docstrata \u6258\u7BA1\u533A\uFF1A\u8FD0\u884C docstrata init \u5199\u5165\u5165\u53E3\u6307\u5F15");
-    else if (marker.kind === "malformed") err(AGENTS_FILE, "entrypoint", `AGENTS.md \u6258\u7BA1\u533A\u6B8B\u7F3A\uFF08${marker.reason}\uFF09\uFF1A\u8BF7\u4FEE\u590D\u540E\u91CD\u65B0\u8FD0\u884C docstrata index`);
+    if (marker.kind === "none") err(AGENTS_FILE, "entrypoint", "AGENTS.md \u4E2D\u6CA1\u6709 docstrata \u533A\u6BB5\uFF1A\u8FD0\u884C docstrata init \u5199\u5165 ADR \u6E05\u5355");
+    else if (marker.kind === "malformed") err(AGENTS_FILE, "entrypoint", `AGENTS.md \u4E2D docstrata \u533A\u6BB5\u7684\u6807\u8BB0\u4E0D\u5B8C\u6574\uFF08${marker.reason}\uFF09\uFF1A\u4FEE\u590D\u6807\u8BB0\u540E\u8FD0\u884C docstrata index`);
   }
   if (opts.verifyIndexSync && !errors.some((i) => i.rule === "entrypoint")) {
     try {
       const plans = planManagedFiles(root, entries, { skipLegacyIndex: true });
       for (const p of plans) {
         if (p.changed) {
-          err(p.file, "index-out-of-sync", "\u751F\u6210\u7D22\u5F15\u6216\u5165\u53E3\u6258\u7BA1\u533A\u4E0E\u5F53\u524D\u5185\u5BB9\u4E0D\u4E00\u81F4\uFF1A\u8FD0\u884C docstrata index \u5E76\u6682\u5B58\u53D8\u66F4\u540E\u518D\u63D0\u4EA4");
+          err(p.file, "index-out-of-sync", "\u8FD9\u4E2A\u6587\u4EF6\u4E2D\u7531 docstrata \u751F\u6210\u7684\u5185\u5BB9\u4E0D\u662F\u6700\u65B0\u7684\uFF1A\u8FD0\u884C docstrata index\uFF0C\u628A\u66F4\u65B0\u540E\u7684\u6587\u4EF6\u52A0\u5165\u6682\u5B58\u533A\uFF0C\u518D\u63D0\u4EA4");
         }
       }
     } catch (e) {
@@ -996,7 +997,7 @@ function proseDocs(root) {
 function formatReport(r, inGit) {
   const lines = [];
   const activeCount = r.entries.filter(isActive).length;
-  lines.push(`docstrata check\uFF1A${activeCount} \u6761\u6709\u6548 ADR\uFF08\u5171 ${r.entries.length} \u4E2A\u6587\u4EF6\uFF09`);
+  lines.push(`docstrata check\uFF1A${activeCount} \u6761 ADR`);
   if (!inGit) lines.push("\u4E0D\u662F git \u4ED3\u5E93\uFF1A\u8DF3\u8FC7\u65AD\u94FE\u4E0E\u4EE3\u7801\u8DEF\u5F84\u5339\u914D\u68C0\u67E5\u3002");
   const section = (title, items) => {
     if (items.length === 0) return;
@@ -1133,11 +1134,11 @@ function renderLedger(file, text) {
   return [
     `# \u8FC1\u79FB\u53F0\u8D26\uFF1A${file}`,
     "",
-    `\u8FC1\u79FB\u65F6\u5728\u6BCF\u884C \u2192 \u4E4B\u540E\u586B\u8FD9\u4E2A\u5355\u5143\u7684\u53BB\u5411\u3002\`docstrata migrate --archive ${file}\` \u5F52\u6863\u524D\u9010\u884C\u6821\u9A8C\uFF0C\u6709\u672A\u586B\u3001\u65E0\u6548\u53BB\u5411\u6216\u9057\u6F0F\u786C\u6570\u636E\u5C31\u62D2\u7EDD\u5F52\u6863\u3002\u53BB\u5411\u5199\u6CD5\uFF1A`,
+    `\u8FC1\u79FB\u65F6\u5728\u6BCF\u884C \u2192 \u4E4B\u540E\u586B\u8FD9\u4E2A\u5355\u5143\u7684\u53BB\u5411\u3002\`docstrata migrate --archive ${file}\` \u5F52\u6863\u524D\u4F1A\u9010\u884C\u6838\u5BF9\u3002\u6709\u53BB\u5411\u6CA1\u586B\u3001\u53BB\u5411\u65E0\u6548\uFF0C\u6216\u8005\u539F\u6587\u7684\u65E5\u671F\u3001\u6570\u503C\u3001\u4EE3\u7801\u6807\u8BC6\u7B26\u6CA1\u6709\u51FA\u73B0\u5728\u53BB\u5411\u6307\u5411\u7684\u6587\u6863\u91CC\u65F6\uFF0C\u62D2\u7EDD\u5F52\u6863\u3002\u53BB\u5411\u7684\u5199\u6CD5\uFF1A`,
     "",
-    "- \u6761\u76EE\u7F16\u53F7\u6216\u522B\u540D\uFF1A`ADR-0012`\u3001`D12`\uFF0C\u591A\u4E2A\u7528\u9017\u53F7\u5206\u9694",
+    "- ADR \u7684\u7F16\u53F7\u6216\u522B\u540D\uFF1A`ADR-0012`\u3001`D12`\uFF0C\u591A\u4E2A\u7528\u9017\u53F7\u5206\u9694",
     "- \u6587\u4EF6\u8DEF\u5F84\uFF1A`docs/prd.md`\uFF0C\u53EF\u5E26\u7AE0\u8282\uFF0C\u4F8B\u5982 `docs/prd.md#\u9700\u6C42`",
-    "- \u4E3B\u52A8\u820D\u5F03\u90E8\u5206\u786C\u6570\u636E\u65F6\u52A0\u6CE8\uFF1A`ADR-0012\uFF08\u5220\u7EC6\u8282\uFF1A<\u7406\u7531>\uFF09`",
+    "- \u6709\u610F\u4E0D\u4FDD\u7559\u5176\u4E2D\u90E8\u5206\u6570\u503C\u6216\u6807\u8BC6\u7B26\u65F6\u52A0\u6CE8\uFF1A`ADR-0012\uFF08\u5220\u7EC6\u8282\uFF1A<\u7406\u7531>\uFF09`",
     "- `\u5220\u9664\uFF1A<\u7406\u7531>`\uFF0C\u4F8B\u5982 `\u5220\u9664\uFF1A\u4EE3\u7801\u80FD\u63A8\u51FA`\u3001`\u5220\u9664\uFF1Agit \u53EF\u590D\u539F`",
     "- `\u540C\u4E0A`\uFF1A\u4E0E\u4E0A\u4E00\u884C\u76F8\u540C",
     "",
@@ -1158,7 +1159,7 @@ function resolveSafeRepoFile(rootReal, root, relPath) {
     return { error: `\u8DEF\u5F84\u8D8A\u754C\uFF08${relPath}\uFF09` };
   }
   const abs = join7(root, norm);
-  if (!existsSync7(abs)) return { error: "\u4E0D\u662F\u73B0\u6709\u6761\u76EE\uFF0C\u4E5F\u4E0D\u662F\u73B0\u6709\u6587\u4EF6" };
+  if (!existsSync7(abs)) return { error: "\u4E0D\u662F\u73B0\u6709\u7684 ADR\uFF0C\u4E5F\u4E0D\u662F\u73B0\u6709\u7684\u6587\u4EF6" };
   try {
     const real = realpathSync(abs);
     if (real !== rootReal && !real.startsWith(rootReal + sep)) {
@@ -1271,7 +1272,7 @@ function checkLedger(root, file, ledger, entries, archivingBatch = []) {
         if (missing.length > 0) {
           const shown = missing.slice(0, 5).map((t) => `\`${t.raw}\``).join("\u3001");
           const extra = missing.length > 5 ? ` \u7B49 ${missing.length} \u9879` : "";
-          result.invalid.push(`${at} \u9057\u6F0F\u786C\u6570\u636E\uFF1A${shown}${extra} \u672A\u51FA\u73B0\u5728\u76EE\u6807 ${cleanDest}\uFF08\u8865\u5165\u76EE\u6807\uFF0C\u6216\u5728\u53BB\u5411\u540E\u6CE8"\uFF08\u5220\u7EC6\u8282\uFF1A<\u7406\u7531>\uFF09"\uFF09`);
+          result.invalid.push(`${at} \u9057\u6F0F\u6570\u636E\uFF1A${shown}${extra} \u672A\u51FA\u73B0\u5728\u76EE\u6807 ${cleanDest}\uFF08\u8865\u5165\u76EE\u6807\uFF0C\u6216\u5728\u53BB\u5411\u540E\u6CE8"\uFF08\u5220\u7EC6\u8282\uFF1A<\u7406\u7531>\uFF09"\uFF09`);
         }
       }
     }
@@ -1392,7 +1393,7 @@ function record(root, a) {
   }
   const lines = [`\u5DF2\u8BB0\u5F55 ${id}\uFF1A${file}`];
   if (replaced.length) {
-    lines.push(`\u5DF2\u53D6\u4EE3\u5E76\u5220\u9664\u65E7\u6761\uFF1A${replaced.map((e) => e.id).join("\u3001")}\uFF08\u65E7\u7F16\u53F7\u4E0E\u522B\u540D\u5DF2\u7531 ${id} \u7EE7\u627F\uFF09`);
+    lines.push(`\u5DF2\u53D6\u4EE3\u5E76\u5220\u9664\uFF1A${replaced.map((e) => e.id).join("\u3001")}\uFF08\u5B83\u4EEC\u7684\u7F16\u53F7\u548C\u522B\u540D\u73B0\u5728\u6307\u5411 ${id}\uFF09`);
   }
   if (danglingRefs.length) {
     lines.push(`\u6CE8\u610F\uFF1A\u4EE5\u4E0B\u4F4D\u7F6E\u4ECD\u76F4\u63A5\u5F15\u7528\u4E86\u5DF2\u5220\u9664\u7684\u65E7\u6587\u4EF6\u540D\uFF0C\u8BF7\u6539\u4E3A\u6307\u5411 ${file}\uFF1A`, ...danglingRefs);
@@ -1445,16 +1446,16 @@ function docs(root, json) {
 var LEGACY = [
   {
     file: "docs/requirements.md",
-    plan: '\u6BCF\u4E2A\u6709\u6548 "### D<n>" \u51B3\u7B56 \u2192 record --alias D<n>\uFF1B\u5DF2\u63A8\u7FFB\u7684\u65E7\u51B3\u7B56\u628A\u65E7\u505A\u6CD5\u5E76\u5165\u73B0\u884C ADR \u5E76\u4E00\u5E76\u7EE7\u627F\u65E7 D<n> \u522B\u540D\uFF1BBackground / Goals / R<n> \u9700\u6C42 \u2192 docs/prd.md'
+    plan: '\u4ECD\u7136\u6709\u6548\u7684 "### D<n>" \u51B3\u7B56\u7528 record --alias D<n> \u8BB0\u6210 ADR\u3002\u5DF2\u7ECF\u88AB\u63A8\u7FFB\u7684\u51B3\u7B56\u5199\u8FDB\u53D6\u4EE3\u5B83\u7684 ADR\uFF0C\u65E7\u7684 D<n> \u4E5F\u4F20\u7ED9 --alias\u3002\u80CC\u666F\u3001\u76EE\u6807\u548C R<n> \u9700\u6C42\u5E76\u5165 docs/prd.md'
   },
-  { file: "docs/dev.md", plan: "\u5173\u952E\u51B3\u7B56\u3001\u88AB\u5426\u65B9\u6848\u3001\u5B9E\u6D4B\u7ED3\u8BBA\u4E0E\u4EE3\u7801\u53CD\u6620\u4E0D\u51FA\u7684\u5751 \u2192 record \u8FDB docs/adr/\uFF08\u5E26\u65E5\u671F/\u6837\u672C\u6761\u4EF6\u6216 --recheck-when\uFF09\uFF1B\u4EE3\u7801\u80FD\u63A8\u51FA\u7684\u8BF4\u660E\u5220\u9664" },
-  { file: "docs/wiki.md", plan: "\u4E0D\u8FC1\u79FB\uFF08\u4EE3\u7801\u80FD\u63A8\u51FA\uFF09\uFF0C\u76F4\u63A5\u5F52\u6863" },
-  { file: "docs/repo-wiki.md", plan: "\u4E0D\u8FC1\u79FB\uFF08\u4EE3\u7801\u80FD\u63A8\u51FA\uFF09\uFF0C\u76F4\u63A5\u5F52\u6863" }
+  { file: "docs/dev.md", plan: "\u80FD\u5199\u8FDB\u4EE3\u7801\u7684\u5185\u5BB9\u5199\u6210\u6CE8\u91CA\u6216\u6D4B\u8BD5\u3002\u6EE1\u8DB3\u8BB0\u5F55\u6761\u4EF6\u7684\u51B3\u7B56\u3001\u88AB\u5426\u51B3\u7684\u65B9\u6848\u548C\u5B9E\u6D4B\u6570\u636E\u7528 record \u8BB0\u6210 ADR\uFF0C\u6570\u636E\u5E26\u4E0A\u65E5\u671F\u548C\u6837\u672C\u91CF\u3002\u5176\u4F59\u5185\u5BB9\u4E0D\u4FDD\u7559" },
+  { file: "docs/wiki.md", plan: "\u5185\u5BB9\u53EF\u4EE5\u4ECE\u4EE3\u7801\u770B\u51FA\u6765\uFF0C\u4E0D\u8FC1\u79FB\uFF0C\u76F4\u63A5\u5F52\u6863" },
+  { file: "docs/repo-wiki.md", plan: "\u5185\u5BB9\u53EF\u4EE5\u4ECE\u4EE3\u7801\u770B\u51FA\u6765\uFF0C\u4E0D\u8FC1\u79FB\uFF0C\u76F4\u63A5\u5F52\u6863" }
 ];
 function legacyFiles(root) {
   const items = [...LEGACY];
   if (existsSync8(join8(root, INDEX_FILE)) && !hasValidGeneratedRegion(readFileSync7(join8(root, INDEX_FILE), "utf8"))) {
-    items.push({ file: INDEX_FILE, plan: "\u65E7\u683C\u5F0F INDEX\uFF1A\u5F52\u6863\uFF0C\u7531 docstrata index \u91CD\u65B0\u751F\u6210" });
+    items.push({ file: INDEX_FILE, plan: "\u624B\u5199\u7684\u7D22\u5F15\uFF0C\u76F4\u63A5\u5F52\u6863\u3002\u5F52\u6863\u540E\u7531 docstrata index \u91CD\u65B0\u751F\u6210" });
   }
   return items.filter((i) => existsSync8(join8(root, i.file))).map((i) => ({ ...i, lines: readFileSync7(join8(root, i.file), "utf8").split("\n").length }));
 }
@@ -1556,7 +1557,7 @@ function init(root) {
   if (hookMsg) lines.push(hookMsg);
   const unsorted = scanDocsGovernance(root).filter((d) => d.status !== "ok" && !legacy.some((l) => l.file === d.file));
   if (legacy.length === 0 && gotchas.length === 0 && unsorted.length === 0) {
-    lines.push("\u521D\u59CB\u5316\u5B8C\u6210\u3002\u4E4B\u540E\u62CD\u677F\u53D6\u820D\u3001\u5F97\u51FA\u5B9E\u6D4B\u7ED3\u8BBA\u6216\u8E29\u5751\u65F6\u5F53\u573A\u8FD0\u884C docstrata record\u3002");
+    lines.push("\u521D\u59CB\u5316\u5B8C\u6210\u3002\u8BB0\u5F55\u6761\u4EF6\u548C\u5199\u6CD5\u89C1 AGENTS.md \u4E2D\u7684 docstrata \u533A\u6BB5\u3002");
     return { out: lines.join("\n"), code: 0 };
   }
   if (legacy.length > 0) {
@@ -1564,11 +1565,11 @@ function init(root) {
     const total = legacy.reduce((n, i) => n + i.lines, 0);
     const summary = legacy.map((i) => `${i.file}\uFF08${i.lines} \u884C\uFF09`).join("\u3001");
     if (legacy.length <= config.autoMigrateMaxFiles && total <= config.autoMigrateMaxLines) {
-      lines.push(`\u68C0\u6D4B\u5230\u65E7 context\uFF1A${summary}\u3002\u89C4\u6A21\u5C0F\uFF0C\u53EF\u7ACB\u5373\u6309\u8BA1\u5212\u8F6C\u6362\uFF1A`, migratePlan(legacy));
+      lines.push(`\u68C0\u6D4B\u5230\u65E7\u7248\u6587\u6863\uFF1A${summary}\u3002\u53EF\u4EE5\u6309\u4E0B\u9762\u7684\u8BA1\u5212\u8FC1\u79FB\uFF1A`, migratePlan(legacy));
     } else {
       lines.push(
-        `\u68C0\u6D4B\u5230\u65E7 context\uFF1A${summary}\uFF0C\u5171 ${total} \u884C\uFF0C\u8D85\u8FC7\u81EA\u52A8\u8F6C\u6362\u4E0A\u9650\uFF08${config.autoMigrateMaxFiles} \u4E2A\u6587\u4EF6 / ${config.autoMigrateMaxLines} \u884C\uFF09\u3002`,
-        "\u5148\u5411\u7528\u6237\u8BF4\u660E\u89C4\u6A21\u5E76\u786E\u8BA4\uFF0C\u518D\u8FD0\u884C docstrata migrate \u67E5\u770B\u9010\u6587\u4EF6\u8BA1\u5212\u3002"
+        `\u68C0\u6D4B\u5230\u65E7\u7248\u6587\u6863\uFF1A${summary}\uFF0C\u5171 ${total} \u884C\uFF0C\u8D85\u8FC7\u4E86\u4E0D\u5FC5\u5148\u786E\u8BA4\u7684\u89C4\u6A21\uFF08${config.autoMigrateMaxFiles} \u4E2A\u6587\u4EF6 / ${config.autoMigrateMaxLines} \u884C\uFF09\u3002`,
+        "\u5148\u5411\u7528\u6237\u8BF4\u660E\u89C4\u6A21\uFF0C\u5F97\u5230\u786E\u8BA4\u540E\u8FD0\u884C docstrata migrate \u67E5\u770B\u6BCF\u4E2A\u6587\u4EF6\u7684\u8BA1\u5212\u3002"
       );
     }
   }
@@ -1583,14 +1584,14 @@ function init(root) {
 function migratePlan(legacy) {
   return [
     ...legacy.map((i, n) => `${n + 1}. ${i.file}\uFF08${i.lines} \u884C\uFF09\uFF1A${i.plan}`),
-    "\u9010\u8282\u62C6\u5206\u65B9\u6CD5\u89C1 docstrata skill \u7684 references/migrate.md\u3002\u5148\u8FD0\u884C docstrata migrate --ledger <\u6587\u4EF6> \u751F\u6210\u53F0\u8D26\uFF0C\u9010\u8282\u62C6\u5206\u5E76\u586B\u53BB\u5411\uFF0C\u5B8C\u6210\u540E\u8FD0\u884C docstrata migrate --archive <\u6587\u4EF6> \u6821\u9A8C\u786C\u6570\u636E\u5E76\u5F52\u6863\uFF0C\u6700\u540E\u8FD0\u884C docstrata check\u3002"
+    "\u9010\u8282\u62C6\u5206\u65B9\u6CD5\u89C1 docstrata skill \u7684 references/migrate.md\u3002\u5148\u8FD0\u884C docstrata migrate --ledger <\u6587\u4EF6> \u751F\u6210\u53F0\u8D26\uFF0C\u9010\u8282\u62C6\u5206\u5E76\u586B\u53BB\u5411\uFF0C\u5B8C\u6210\u540E\u8FD0\u884C docstrata migrate --archive <\u6587\u4EF6> \u6838\u5BF9\u5E76\u5F52\u6863\uFF0C\u6700\u540E\u8FD0\u884C docstrata check\u3002"
   ].join("\n");
 }
 function migrate(root, archive, force) {
   if (!isInitialized(root)) throw new UserError("\u5148\u8FD0\u884C docstrata init");
   if (archive.length === 0) {
     const legacy = legacyFiles(root);
-    if (legacy.length === 0) return { out: "\u6CA1\u6709\u9700\u8981\u8FC1\u79FB\u7684\u65E7 context\u3002", code: 0 };
+    if (legacy.length === 0) return { out: "\u6CA1\u6709\u9700\u8981\u8FC1\u79FB\u7684\u65E7\u7248\u6587\u6863\u3002", code: 0 };
     return { out: `\u8FC1\u79FB\u8BA1\u5212\uFF08\u9010\u6587\u4EF6\u3001\u9010\u8282\u6267\u884C\uFF09\uFF1A
 ${migratePlan(legacy)}`, code: 0 };
   }
@@ -1609,12 +1610,12 @@ ${migratePlan(legacy)}`, code: 0 };
   const problems = [];
   for (const { file, missing, refs, refList, ledger } of checks) {
     problems.push(...ledger);
-    if (missing.length) problems.push(`${file} \u91CC\u8FD9\u4E9B\u51B3\u7B56\u8FD8\u6CA1\u6709\u5BF9\u5E94\u6709\u6548\u6761\u76EE\uFF08\u6309\u522B\u540D\u5339\u914D\uFF09\uFF1A${missing.join("\u3001")}\u3002\u8865\u5F55\u6216\u7EE7\u627F\u522B\u540D\u540E\u518D\u5F52\u6863\u3002`);
+    if (missing.length) problems.push(`${file} \u4E2D\u7684\u8FD9\u4E9B\u51B3\u7B56\u8FD8\u6CA1\u6709\u5BF9\u5E94\u7684 ADR\uFF08\u6309\u522B\u540D\u67E5\u627E\uFF09\uFF1A${missing.join("\u3001")}\u3002\u7528 --alias \u8BB0\u5F55\u5B83\u4EEC\u4E4B\u540E\u518D\u5F52\u6863\u3002`);
     if (refs.length) {
       problems.push(
         `${file} \u5F52\u6863\u540E\uFF0C\u8FD9\u4E9B\u4F4D\u7F6E\u7684\u5F15\u7528\u4F1A\u5931\u6548\uFF1A`,
         ...refList,
-        `\u9010\u5904\u6539\u4E3A\u6307\u5411\u5BF9\u5E94\u6761\u76EE\uFF0C\u6216\u6307\u5411\u5F52\u6863\u8DEF\u5F84 docs/archive/${basename4(file)}\uFF0C\u518D\u5F52\u6863\u3002`
+        `\u9010\u5904\u6539\u4E3A\u6307\u5411\u5BF9\u5E94\u7684 ADR\uFF0C\u6216\u8005\u6307\u5411\u5F52\u6863\u540E\u7684\u8DEF\u5F84 docs/archive/${basename4(file)}\uFF0C\u518D\u5F52\u6863\u3002`
       );
     }
   }
@@ -1779,20 +1780,21 @@ function stop(input) {
 }
 
 // src/cli.ts
-var HELP = `docstrata \u2014 \u7BA1\u7406\u968F\u4ED3\u5E93\u8D70\u7684\u9879\u76EE\u4E0A\u4E0B\u6587\uFF1A\u8BB0\u5F55 ADR\u3001\u540C\u6B65 AGENTS.md \u5165\u53E3\u3001\u68C0\u67E5 docs/ \u76EE\u5F55\u4E0E\u6587\u4EF6\u540D\u3002
+var HELP = `docstrata\uFF1A\u628A\u4EE3\u7801\u91CC\u770B\u4E0D\u51FA\u6765\u7684\u51B3\u7B56\u8BB0\u6210 docs/adr/ \u4E0B\u7684 ADR\uFF0C\u628A ADR \u6E05\u5355\u5199\u8FDB AGENTS.md\uFF0C\u5E76\u68C0\u67E5 docs/ \u7684\u76EE\u5F55\u548C\u6587\u4EF6\u540D\u3002
 
 \u65E5\u5E38\u8BB0\u5F55\uFF1A
   record --title "<\u7ED3\u8BBA\u6807\u9898>" [--sources "<glob>"] [--recheck-when "<\u91CD\u67E5\u6761\u4EF6>"] [--supersedes <id>] [--alias <\u65E7\u7F16\u53F7>]
-                         \u6B63\u6587\u4ECE stdin \u4F20\u5165\uFF1B--supersedes \u5199\u65B0 ADR\u3001\u7EE7\u627F\u65E7\u522B\u540D\u5E76\u5220\u9664\u65E7\u6587\u4EF6
+                         \u6B63\u6587\u4ECE stdin \u4F20\u5165\u3002--supersedes \u8BB0\u4E00\u6761\u65B0 ADR \u53D6\u4EE3\u65E7\u7684\uFF0C\u5E76\u5220\u9664\u65E7\u6587\u4EF6
 
 \u521D\u59CB\u5316\u4E0E\u68C0\u67E5\uFF1A
-  init                   \u521D\u59CB\u5316\u914D\u7F6E\u3001AGENTS.md \u548C CLAUDE.md \u5165\u53E3\uFF0C\u4EE5\u53CA git pre-commit \u94A9\u5B50
+  init                   \u521B\u5EFA\u914D\u7F6E\uFF0C\u628A ADR \u6E05\u5355\u5199\u8FDB AGENTS.md\uFF0C\u8BA9 CLAUDE.md \u5F15\u7528\u5B83\uFF0C\u5E76\u5B89\u88C5 git pre-commit \u94A9\u5B50
   check [--json] [--no-write]
-                         \u68C0\u67E5\u6761\u76EE\u3001\u5B9E\u9A8C\u6761\u4EF6\u3001\u65AD\u94FE\u3001\u5165\u53E3\u548C docs/ \u76EE\u5F55\u547D\u540D\uFF1B--no-write \u4E3A\u53EA\u8BFB\u6A21\u5F0F\uFF0C\u4F9B pre-commit \u4F7F\u7528
-  docs [--json]          \u53EA\u8BFB\u76D8\u70B9 docs/ \u4E0B\u5F85\u6574\u7406\u6216\u7F3A\u5C11\u4E2D\u6587\u540D\u7684\u6587\u6863
-  index                  \u91CD\u5EFA docs/INDEX.md\u3001docs/adr/README.md \u548C AGENTS.md \u6258\u7BA1\u533A
+                         \u68C0\u67E5 ADR \u7684\u683C\u5F0F\u3001\u5B9E\u9A8C\u6570\u636E\u662F\u5426\u5E26\u6761\u4EF6\u3001\u5931\u6548\u94FE\u63A5\u3001AGENTS.md \u6E05\u5355\uFF0C\u4EE5\u53CA docs/ \u7684\u76EE\u5F55\u548C\u6587\u4EF6\u540D\u3002
+                         --no-write \u53EA\u68C0\u67E5\u4E0D\u5199\u6587\u4EF6\uFF0C\u4F9B pre-commit \u4F7F\u7528
+  docs [--json]          \u5217\u51FA docs/ \u4E0B\u76EE\u5F55\u6216\u6587\u4EF6\u540D\u4E0D\u7B26\u5408\u89C4\u5219\u7684\u6587\u6863\uFF0C\u4E0D\u4FEE\u6539\u6587\u4EF6
+  index                  \u91CD\u65B0\u751F\u6210 docs/INDEX.md\u3001docs/adr/README.md \u548C AGENTS.md \u4E2D\u7684 docstrata \u533A\u6BB5
   migrate [--ledger <\u6587\u4EF6>...] [--archive <\u6587\u4EF6>...] [--force]
-                         \u65E7\u6587\u6863\u8FC1\u79FB\u8BA1\u5212\u3001\u751F\u6210\u53F0\u8D26\uFF0C\u4EE5\u53CA\u6821\u9A8C\u786C\u6570\u636E\u548C\u5F15\u7528\u540E\u5F52\u6863
+                         \u8FC1\u79FB\u65E7\u7248\u6587\u6863\uFF1A\u4E0D\u5E26\u53C2\u6570\u65F6\u5217\u51FA\u8BA1\u5212\uFF0C--ledger \u751F\u6210\u53F0\u8D26\uFF0C--archive \u6838\u5BF9\u540E\u5F52\u6863
 
 \u53EF\u9009 hook\uFF08\u9ED8\u8BA4\u5173\u95ED\uFF0C\u89C1 .docstrata/config.json \u7684 stopHook\uFF09\uFF1A
   hook stop              \u8BFB\u53D6 Claude Code Stop hook \u7684 stdin JSON
@@ -1866,7 +1868,7 @@ function main(argv) {
   switch (cmd) {
     case "record":
       if (args.flags.has("status")) {
-        throw new UserError("--status \u5DF2\u53D6\u6D88\uFF1Adocs/adr/ \u4E2D\u7684\u6587\u4EF6\u5C31\u662F\u73B0\u884C\u7ED3\u8BBA\u3002\u8FD8\u6CA1\u6709\u5B9A\u4E0B\u6765\u7684\u60F3\u6CD5\u4E0D\u8981\u8BB0\u5F55\uFF0C\u5B9A\u4E0B\u6765\u4E4B\u540E\u518D\u8FD0\u884C docstrata record");
+        throw new UserError("--status \u5DF2\u53D6\u6D88\uFF1Adocs/adr/ \u4E2D\u7684\u6587\u4EF6\u90FD\u662F\u73B0\u5728\u6709\u6548\u7684\u7ED3\u8BBA\u3002\u8FD8\u6CA1\u6709\u5B9A\u4E0B\u6765\u7684\u60F3\u6CD5\u4E0D\u8BB0\u5F55\uFF0C\u5B9A\u4E0B\u6765\u4E4B\u540E\u518D\u8FD0\u884C docstrata record");
       }
       return record(root, {
         kind: rest[0] ?? "",

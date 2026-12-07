@@ -6,21 +6,21 @@ import { Repo } from './helpers.ts';
 
 const REQUIREMENTS = '# Requirements\n\n## 关键决策\n\n### D1 — 用 A\n\n理由。\n\n### D2 — 用 B\n\n理由。\n';
 
-test('init：旧 context 规模小时给出转换步骤，规模大时要求先确认再 migrate', () => {
+test('init：旧版文档规模小时给出迁移计划，规模大时要求先确认再 migrate', () => {
   const small = new Repo({ init: false });
   small.write('docs/requirements.md', REQUIREMENTS);
   const s = small.run(['init']);
-  assert.match(s.stdout, /规模小，可立即按计划转换/);
+  assert.match(s.stdout, /可以按下面的计划迁移/);
   assert.match(s.stdout, /D<n>/);
 
   const big = new Repo({ init: false });
   big.write('docs/dev.md', '坑\n'.repeat(400));
   const b = big.run(['init']);
-  assert.match(b.stdout, /超过自动转换上限/);
+  assert.match(b.stdout, /超过了不必先确认的规模/);
   assert.match(b.stdout, /docstrata migrate/);
 });
 
-test('init：没有旧 context 时直接生成索引、AGENTS.md 与 CLAUDE.md', () => {
+test('init：没有旧版文档时直接生成索引、AGENTS.md 与 CLAUDE.md', () => {
   const repo = new Repo();
   assert.ok(existsSync(join(repo.root, 'docs/INDEX.md')));
   assert.ok(existsSync(join(repo.root, 'docs/adr/README.md')));
@@ -77,7 +77,7 @@ test('migrate 台账：逐单元登记去向，未填与无效去向拒绝归档
   const r = repo.run(['migrate', '--archive', 'docs/dev.md']);
   assert.equal(r.code, 2);
   assert.match(r.stderr, /1\/6 个单元未填去向：L8/);
-  assert.match(r.stderr, /L5 ADR-0099（不是现有条目/);
+  assert.match(r.stderr, /L5 ADR-0099（不是现有的 ADR/);
   assert.match(r.stderr, /L14 删除没写理由/);
   assert.match(r.stderr, /L16 docs\/dev\.md（去向不能是被归档的文件本身/);
 
@@ -87,7 +87,7 @@ test('migrate 台账：逐单元登记去向，未填与无效去向拒绝归档
   assert.match(ok.stdout, /台账 docs\/archive\/dev\.map\.md 保留/);
 });
 
-test('migrate 台账硬数据核验：漏掉日期、实测比例或代码标识符时拒绝归档，补全或注删细节后通过', () => {
+test('migrate 台账数据核对：漏掉日期、实测比例或代码标识符时拒绝归档，补全或注删细节后通过', () => {
   const repo = new Repo();
   repo.write(
     'docs/dev.md',
@@ -108,7 +108,7 @@ test('migrate 台账硬数据核验：漏掉日期、实测比例或代码标识
 
   const missed = repo.run(['migrate', '--archive', 'docs/dev.md']);
   assert.equal(missed.code, 2);
-  assert.match(missed.stderr, /遗漏硬数据/);
+  assert.match(missed.stderr, /遗漏数据/);
   assert.match(missed.stderr, /2026-07-15/);
   assert.match(missed.stderr, /13\/20/);
   assert.match(missed.stderr, /hunter_fallback/);
@@ -123,7 +123,7 @@ test('migrate 台账硬数据核验：漏掉日期、实测比例或代码标识
   assert.match(partialMatch.stderr, /800ms/);
   assert.match(partialMatch.stderr, /hunter_fallback/);
 
-  // 补齐硬数据后通过
+  // 补齐数据后通过
   repo.write(
     'docs/adr/0001-不做Hunter兜底.md',
     '---\nstatus: accepted\ncreated: 2026-12-06\n---\n\n# 不做 Hunter 兜底\n\n2026-07-15 实测 `hunter_fallback` 在 20 家样本中 13/20 搭错，平均耗时 800ms，因此否决。\n',

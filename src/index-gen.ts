@@ -12,10 +12,10 @@ export const INDEX_FILE = 'docs/INDEX.md';
 export const AGENTS_FILE = 'AGENTS.md';
 
 const ADR_README_HEAD =
-  '# 项目决策与经验记录（`docs/adr/`）\n\n记录代码里看不出来的关键决策、被否方案、实验数据和外部限制。\n';
+  '# 项目决策与经验记录（`docs/adr/`）\n\n这里记录代码里看不出来的决策、被否决的方案、实验数据和外部限制。每个文件是一条现在仍然有效的结论。\n';
 
 const INDEX_HEAD =
-  '# INDEX\n\n本项目的上下文索引。决策、实验数据和踩坑统一放在 `docs/adr/`，一条一个文件；改动某条 `sources` 覆盖的代码前，先打开对应条目核对当时的条件。\n';
+  '# INDEX\n\n本项目文档的索引。代码里看不出来的决策、实验数据和外部限制记在 `docs/adr/`，一条结论一个文件。修改下面“按代码位置”列出的文件之前，先打开对应的 ADR，核对它记录的条件。\n';
 
 const AGENTS_HEAD = '# 项目协作说明\n';
 
@@ -44,7 +44,7 @@ export function replaceGenerated(existing: string | null, head: string, generate
   const region = `${BEGIN}\n\n${generated.trim()}\n\n${END}\n`;
   if (existing === null) return `${head}\n${region}`;
   const state = findGeneratedRegion(existing);
-  if (state.kind === 'malformed') throw new Error(`托管区标记残缺：${state.reason}`);
+  if (state.kind === 'malformed') throw new Error(`docstrata 区段的标记不完整：${state.reason}`);
   if (state.kind === 'none') return `${existing.trimEnd()}\n\n${region}`;
   return existing.slice(0, state.start) + region + existing.slice(state.end).replace(/^\n+/, '');
 }
@@ -97,7 +97,7 @@ function readmeLine(e: Entry): string {
 
 function renderReadme(entries: Entry[]): string {
   const active = entries.filter(isActive).length;
-  if (entries.length === 0) return '暂无条目。';
+  if (entries.length === 0) return '还没有 ADR。';
   return [`有效 ${active} 条，共 ${entries.length} 条。`, '', ...entries.map(readmeLine)].join('\n');
 }
 
@@ -154,15 +154,15 @@ export function renderIndex(root: string, entries: Entry[]): string {
   const config = loadConfig(root);
   const out: string[] = [];
   const active = entries.filter(isActive);
-  out.push(`## 有效 ADR · adr/（${active.length} 条）`, '');
-  if (active.length === 0) out.push('暂无有效条目。');
+  out.push(`## ADR（${active.length} 条）`, '');
+  if (active.length === 0) out.push('还没有 ADR。');
   for (const e of active) {
     const rel = `adr/${e.file.split('/').pop()!}`;
     out.push(`- [${e.id}](${encodeLinkTarget(rel)}) ${sanitizeInline(e.title)}${recheckHint(e)}`);
   }
   out.push('');
   const located = locationLines(active);
-  if (located.length) out.push('## 按代码位置 · 改动这些文件前，先打开对应条目', '', ...located, '');
+  if (located.length) out.push('## 按代码位置', '', '修改这些文件之前，先打开对应的 ADR。', '', ...located, '');
   const docs = otherDocs(root, config);
   if (docs.length) out.push('## 其他文档', '', ...docs);
   return out.join('\n');
@@ -173,25 +173,26 @@ export function renderAgentsBlock(entries: Entry[], config: Config): string {
   const out: string[] = [
     '## 项目上下文（docstrata）',
     '',
-    '- 定下了方案取舍、测出了关键数据，或发现了外部限制时，先看它能否写成测试、类型或代码旁的注释，能就写进代码。写不进代码，并且同时满足以下三点时，才运行 `docstrata record` 记成 ADR（写法见 `docstrata` skill）：以后改回去的代价高；读代码的人会想知道为什么这样做；当时有别的可行方案，或者结论来自实测数据和外部限制。记完在收尾时用一句话告诉用户记了什么。',
-    '- 触及下方列出的结论或改动对应代码路径前，先打开那条 ADR 核对当时的测试条件。条件没变就按既有结论劝阻重提；条件变了就说明原结论测于旧条件，建议先做小样本重测；结论被推翻时用 `--supersedes` 更新。',
-    `- \`docs/\` 下的文档按用途放进固定子目录（${config.docDirs.map((d) => `\`${d}/\``).join('、')}），由人阅读的文档使用中文文件名，程序或跨团队按原名引用的文件除外；提交前先通过 \`docstrata check\`。`,
+    '- 定下方案取舍、测出关键数据或发现外部限制时，先看它能否写成测试、类型或代码旁的注释。能写进代码就写进代码。',
+    '- 写不进代码的内容，同时满足这几点才用 `docstrata record` 记成 ADR：改回去的代价高，读代码的人会想知道原因，当时有别的可行方案或者结论来自实测数据和外部限制。拿不准时不记。记完后在回复末尾用一句话告诉用户记了什么。写法见 `docstrata` skill。',
+    '- 提出方案或修改代码之前，先看下面的清单。有相关的 ADR 时打开全文，核对它记录的日期和测试条件。条件没变，就引用原结论，并说明当时否决其他方案的原因。条件变了，就说明原结论只适用于旧条件，并建议先做小样本重测。结论被推翻时，用 `--supersedes` 记一条新 ADR。',
+    `- \`docs/\` 下的文档放进这些子目录：${config.docDirs.map((d) => `\`${d}/\``).join('、')}。给人阅读的文档用中文文件名，被程序或其他团队按原名引用的文件除外。提交前运行 \`docstrata check\`。`,
     '',
   ];
 
   if (active.length === 0) {
-    out.push('当前暂无 ADR。');
+    out.push('还没有 ADR。');
     return out.join('\n');
   }
 
   if (active.length <= config.agentsInlineMax) {
     // 每个会话都会读到这份清单，所以每行只留编号、标题和代码路径；全文按编号到 docs/adr/ 下找。
-    out.push(`### 现行 ADR（${active.length} 条）`, '', '全文在 `docs/adr/` 下，文件名以编号开头。', '');
+    out.push(`### ADR（${active.length} 条）`, '', '全文在 `docs/adr/` 下，文件名以编号开头。', '');
     for (const e of active) {
       out.push(`- ${e.id} ${sanitizeInline(e.title)}${sourceHint(e)}`);
     }
   } else {
-    out.push(`### 按代码位置索引（共 ${active.length} 条现行 ADR · 完整清单见 [docs/INDEX.md](docs/INDEX.md)）`, '');
+    out.push(`### 按代码位置查 ADR（共 ${active.length} 条）`, '', '带标题的完整清单见 [docs/INDEX.md](docs/INDEX.md)。', '');
     const located = locationLines(active);
     if (located.length) out.push(...located);
     else out.push('见 [docs/INDEX.md](docs/INDEX.md)。');

@@ -150,9 +150,9 @@ export function runCheck(
     if (!bodyWithoutTitle) err(e.file, 'empty-body', '正文为空：写清结论与理由');
 
     if (!isActive(e)) {
-      err(e.file, 'inactive-entry', `条目标注了状态 "${e.status}"，而 docs/adr/ 中的文件一律视为现行结论：结论仍然有效就去掉这一行状态；已经失效或还没有定下来就删除本文件（有价值的被否方案和证据先并入现行 ADR）`);
+      err(e.file, 'inactive-entry', `这条 ADR 标注了状态 "${e.status}"。docs/adr/ 中的文件都被当作现在有效的结论。结论仍然有效时，去掉这一行状态。结论已经失效或还没有定下来时，删除这个文件，删除前把仍有价值的被否决方案和数据并入取代它的 ADR`);
     } else if (e.supersededBy) {
-      err(e.file, 'inactive-entry', `条目带有 superseded-by（${e.supersededBy}），说明已被取代：请合并到现行 ADR 后删除本文件，或清除该字段`);
+      err(e.file, 'inactive-entry', `这条 ADR 带有 superseded-by（${e.supersededBy}），说明它已经被取代。把仍有价值的内容并入 ${e.supersededBy} 后删除这个文件；它仍然有效时，去掉这个字段`);
     }
 
     for (const a of e.aliases) {
@@ -160,7 +160,7 @@ export function runCheck(
       const owner = aliasOwner.get(key);
       if (owner && owner !== e.id) err(e.file, 'alias', `别名 ${a} 已被 ${owner} 使用`);
       if (byId.has(normalizeRef(a)) && byId.get(normalizeRef(a))?.id !== e.id) {
-        err(e.file, 'alias', `别名 ${a} 与现行条目编号冲突`);
+        err(e.file, 'alias', `别名 ${a} 与另一条 ADR 的编号相同`);
       }
       aliasOwner.set(key, e.id);
     }
@@ -198,7 +198,7 @@ export function runCheck(
         warn(
           e.file,
           'stale-note',
-          '有效条目正文里有 [过期] 注释：读者会把旧结论当成现行结论。把正文改写成现行结论，或用 --supersedes 取代并删除旧条',
+          '正文里有 [过期] 标注，读者分不清哪句是现在的结论。把正文改写成现在的结论，或者用 --supersedes 记一条新 ADR 取代它',
           offset + i + 1,
         );
       });
@@ -220,11 +220,11 @@ export function runCheck(
 
   const agentsPath = join(root, AGENTS_FILE);
   if (!existsSync(agentsPath)) {
-    err(AGENTS_FILE, 'entrypoint', '缺少 AGENTS.md 入口文件：运行 docstrata init 写入入口指引');
+    err(AGENTS_FILE, 'entrypoint', '缺少 AGENTS.md：运行 docstrata init 创建它并写入 ADR 清单');
   } else {
     const marker = findGeneratedRegion(readFileSync(agentsPath, 'utf8'));
-    if (marker.kind === 'none') err(AGENTS_FILE, 'entrypoint', 'AGENTS.md 缺少 docstrata 托管区：运行 docstrata init 写入入口指引');
-    else if (marker.kind === 'malformed') err(AGENTS_FILE, 'entrypoint', `AGENTS.md 托管区残缺（${marker.reason}）：请修复后重新运行 docstrata index`);
+    if (marker.kind === 'none') err(AGENTS_FILE, 'entrypoint', 'AGENTS.md 中没有 docstrata 区段：运行 docstrata init 写入 ADR 清单');
+    else if (marker.kind === 'malformed') err(AGENTS_FILE, 'entrypoint', `AGENTS.md 中 docstrata 区段的标记不完整（${marker.reason}）：修复标记后运行 docstrata index`);
   }
 
   if (opts.verifyIndexSync && !errors.some((i) => i.rule === 'entrypoint')) {
@@ -232,7 +232,7 @@ export function runCheck(
       const plans = planManagedFiles(root, entries, { skipLegacyIndex: true });
       for (const p of plans) {
         if (p.changed) {
-          err(p.file, 'index-out-of-sync', '生成索引或入口托管区与当前内容不一致：运行 docstrata index 并暂存变更后再提交');
+          err(p.file, 'index-out-of-sync', '这个文件中由 docstrata 生成的内容不是最新的：运行 docstrata index，把更新后的文件加入暂存区，再提交');
         }
       }
     } catch (e) {
@@ -282,7 +282,7 @@ function proseDocs(root: string): string[] {
 export function formatReport(r: CheckReport, inGit: boolean): string {
   const lines: string[] = [];
   const activeCount = r.entries.filter(isActive).length;
-  lines.push(`docstrata check：${activeCount} 条有效 ADR（共 ${r.entries.length} 个文件）`);
+  lines.push(`docstrata check：${activeCount} 条 ADR`);
   if (!inGit) lines.push('不是 git 仓库：跳过断链与代码路径匹配检查。');
 
   const section = (title: string, items: string[]) => {
