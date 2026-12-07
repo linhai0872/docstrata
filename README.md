@@ -84,7 +84,7 @@ docstrata 针对的是与 coding agent 长期协作时反复出现的五种情�
 **做法。** docstrata 把每条 ADR 的编号和标题写进 `AGENTS.md`。每个会话在开始时读到这份清单：
 
 ```markdown
-### ADR（3 条）
+### ADR 清单（3 条）
 
 全文在 `docs/adr/` 下，文件名以编号开头。
 

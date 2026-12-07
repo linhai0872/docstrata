@@ -86,7 +86,7 @@ docstrata addresses five situations that recur when you work with a coding agent
 **What docstrata does.** docstrata writes the number and title of each ADR into `AGENTS.md`. Every session reads this list at the start:
 
 ```markdown
-### ADR（3 条）
+### ADR 清单（3 条）
 
 全文在 `docs/adr/` 下，文件名以编号开头。
 

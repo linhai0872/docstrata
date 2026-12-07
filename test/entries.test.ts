@@ -28,8 +28,16 @@ test('AGENTS.md 清单每行只有编号、标题和代码路径，不带链接�
   assert.doesNotMatch(agents, /INDEX\.md/);
   assert.match(agents, /`docs\/adr\/`/);
   // 每个会话都会读到入口，所以记录的门槛写在这里，而不是只写在 skill 里。
-  assert.match(agents, /能写进代码就写进代码/);
-  assert.match(agents, /改回去的代价高/);
+  // 规则只写在这一段：四个记录条件和读取时的三种处理都要在这里。
+  assert.match(agents, /写成测试、类型或代码旁的注释/);
+  for (const cond of ['改回去的代价高', '读代码的人会想知道原因', '有过真实的取舍', '现在仍然有效']) {
+    assert.ok(agents.includes(cond), `缺少条件：${cond}`);
+  }
+  for (const c of ['条件没有变化', '条件已经变化', '结论已经被推翻']) {
+    assert.ok(agents.includes(c), `缺少读取规则：${c}`);
+  }
+  // 用正面要求表达，不用“拿不准时不记”这类禁止句。
+  assert.doesNotMatch(agents, /不记/);
 });
 
 test('文件名保留大小写，去掉空格和标点，只在英文词之间保留横杠', () => {
@@ -148,10 +156,10 @@ test('AGENTS.md 在 ADR 超过 agentsInlineMax 时改为按代码位置列出编
   repo.write('src/a.ts', 'a\n');
   repo.record('决策一', '一。', '--sources', 'src/a.ts');
   repo.record('决策二', '二。');
-  assert.match(repo.read('AGENTS.md'), /^### ADR（2 条）$/m);
+  assert.match(repo.read('AGENTS.md'), /^### ADR 清单（2 条）$/m);
   repo.record('决策三', '三。');
   const agents = repo.read('AGENTS.md');
-  assert.match(agents, /^### 按代码位置查 ADR（共 3 条）$/m);
+  assert.match(agents, /^### ADR 清单（共 3 条，按代码位置）$/m);
   assert.match(agents, /- `src\/a\.ts`：ADR-0001/);
   assert.doesNotMatch(agents, /决策三/);
 });
