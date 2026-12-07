@@ -1,6 +1,6 @@
 {
   "name": "docstrata",
-  "version": "3.0.0-alpha.1",
+  "version": "3.0.0-beta.1",
   "description": "Project context for coding agents: records decisions, rejected options, measurements and external constraints as ADRs under docs/adr/, keeps an AGENTS.md entry in sync, and checks docs/ before each commit.",
   "license": "MIT",
   "type": "module",
