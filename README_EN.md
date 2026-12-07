@@ -14,11 +14,13 @@
 
 # docstrata
 
-**Record only the decisions that code cannot express, and make every agent session read them.**
+**Record the decisions that code cannot express, so that every later agent session reads them, and everything it reads is still in effect.**
 
-The usual way to prepare project docs for a coding agent is to write as much as possible: a code overview, development notes, a requirements log. Most of that repeats what the code already says. It adds to what the agent must read, and it goes stale when the code changes.
+The usual way to prepare project docs for a coding agent is to write as much as possible: a code overview, development notes, a requirements log. Most of it repeats the code. It adds to what the agent must read, and it goes stale when the code changes.
 
-docstrata does the opposite. What can go in the code goes in the code. Only a decision that is costly to reverse, and that code cannot express, becomes an ADR. For each ADR, a program makes sure that it is read and that it is still in effect.
+docstrata takes the opposite approach. What can go in the code goes in the code. Only a decision that is costly to reverse, and that code cannot express, becomes an ADR. A program makes sure that each ADR is read and is still in effect.
+
+docstrata does only this one job and is not tied to any workflow. You can use it on its own, or together with Matt Pocock's skills.
 
 ```
 A decision is made
@@ -209,11 +211,26 @@ The configuration file is `.docstrata/config.json`.
 
 ---
 
-## Relation to Matt Pocock's skills
+## How it differs from Matt Pocock's domain-modeling
 
-The recording conditions and the practice of deleting the old file when a decision is reversed come from [Matt Pocock's engineering skills](https://github.com/mattpocock/skills). docstrata uses the same `docs/adr/` directory, and you can use both together.
+docstrata's recording conditions, and the practice of deleting an ADR when it is reversed, come from Matt Pocock's [domain-modeling](https://github.com/mattpocock/skills/tree/main/skills/engineering/domain-modeling). The two agree on what to record. They differ in when a decision is recorded, how later sessions find it, and what enforces the rules.
 
-docstrata adds three jobs that a program does: it writes the ADR list into `AGENTS.md`, it deletes the old file when a decision is reversed, and it checks before each commit.
+| | domain-modeling | docstrata |
+|---|---|---|
+| When a decision is recorded | During a design discussion, triggered by skills such as `/grill-with-docs` | At any time, including everyday development, experiments, and debugging |
+| Who decides to write it | The agent proposes, and writes after you agree | The agent decides, writes, and tells you at the end of its reply |
+| How later sessions find it | A rules file asks the agent to look up relevant ADRs in `docs/adr/` before it starts | `AGENTS.md` lists the title and code path of every ADR |
+| What enforces the rules | The agent follows written instructions | The command handles numbering, the list, and deletion. A commit hook catches omissions |
+| Measured data | No specific requirement | Must state date and sample size. The agent checks the conditions before it relies on the result |
+| Other features | A `GLOSSARY.md` of domain terms | Checks on the directories and file names under `docs/` |
+| Installation | Markdown files only. Any agent can use them directly | Requires Node.js 18 and the `docstrata` command |
+| Dependencies | Run `setup-matt-pocock-skills` first. Other skills trigger the recording | Works on its own. No other skill is required |
+
+**domain-modeling fits when** you already use Matt's full set of skills, you discuss a design before you build it, and you want to approve every ADR.
+
+**docstrata fits when** decisions are often made in the middle of development, the project produces many measured conclusions such as model choices and thresholds, or you want only "decisions are recorded and read" without adopting a whole workflow.
+
+**You can also use both.** They share the `docs/adr/` directory. Matt's ADRs have no front matter, and docstrata reads them and lists them normally. Use domain-modeling for design discussions and the glossary, and let docstrata handle the list, the commit check, and the conditions on measured data.
 
 ---
 

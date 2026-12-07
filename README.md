@@ -14,11 +14,13 @@
 
 # docstrata
 
-**只记录代码无法表达的决策，并让每个 agent 会话都读到它。**
+**记下代码无法表达的决策，让之后的每个 agent 会话都读到，并且读到的都仍然有效。**
 
-给 coding agent 准备项目文档，常见的做法是写得越全越好：代码概览、开发笔记、需求记录。这些文档大部分在重复代码已经表达的内容。它们增加 agent 的阅读量，并且在代码修改后过时。
+给 coding agent 准备项目文档，常见的做法是写得越全越好：代码概览、开发笔记、需求记录。这些文档大多在重复代码，既增加 agent 的阅读量，又会在代码修改后过时。
 
-docstrata 的做法相反。能写进代码的内容写进代码。只有改回去代价高、并且代码无法表达的决策，才记成一条 ADR。记下来的每一条，都由程序保证它被读到，并且保证它现在仍然有效。
+docstrata 反其道而行：能写进代码的写进代码，只有改回去代价高、代码又无法表达的决策，才记成 ADR。每条 ADR 是否被读到、是否仍然有效，由程序保证。
+
+docstrata 只做这一件事，不绑定任何工作流。它可以单独使用，也可以与 Matt Pocock 的 skills 一起使用。
 
 ```
 定下一个决策
@@ -207,11 +209,26 @@ EOF
 
 ---
 
-## 与 Matt Pocock skills 的关系
+## 与 Matt Pocock 的 domain-modeling 有什么区别
 
-记录条件和“推翻时删除旧文件”的做法来自 [Matt Pocock 的工程 skills](https://github.com/mattpocock/skills)。docstrata 使用同一个 `docs/adr/` 目录，两者可以一起使用。
+docstrata 的记录条件和“推翻即删除”的做法，来自 Matt Pocock 的 [domain-modeling](https://github.com/mattpocock/skills/tree/main/skills/engineering/domain-modeling)。两者对“记什么”的看法一致，区别在于何时记录、如何被读到，以及由谁保证规则被执行。
 
-docstrata 在此基础上增加了三项由程序完成的工作：把 ADR 清单写进 `AGENTS.md`，在结论被推翻时删除旧文件，以及在提交前检查。
+| | domain-modeling | docstrata |
+|---|---|---|
+| 何时记录 | 设计讨论中，通过 `/grill-with-docs` 等 skill 触发 | 任何时候，包括日常开发、实验和排查问题 |
+| 谁决定写 | agent 提议，用户同意后写入 | agent 判断后写入，并在回复末尾告知用户 |
+| 之后如何被读到 | 规则文件要求 agent 动手前查阅 `docs/adr/` 中的相关 ADR | `AGENTS.md` 直接列出每条 ADR 的标题和代码路径 |
+| 规则由谁执行 | agent 按文字要求执行 | 命令完成编号、清单和删除，提交钩子检查遗漏 |
+| 实验数据 | 不作专门要求 | 必须写明日期和样本量，读取时先核对条件 |
+| 其他功能 | 术语表 `GLOSSARY.md` | `docs/` 目录与文件名检查 |
+| 安装 | 只有 Markdown 文件，任何 agent 可直接使用 | 需要 Node.js 18 和 `docstrata` 命令 |
+| 依赖 | 需要先运行 `setup-matt-pocock-skills`，记录由其他 skill 触发 | 独立使用，不依赖其他 skill |
+
+**适合 domain-modeling 的情况：** 你已经在用 Matt 的整套 skills，习惯先讨论设计再动手，并希望每条 ADR 都经过你确认。
+
+**适合 docstrata 的情况：** 决策常常在开发过程中随手定下；项目里有大量实验结论，例如模型选型和阈值；或者你只需要“决策被记下并被读到”这一件事，不想引入一整套工作流。
+
+**两者也可以一起使用。** 它们共用 `docs/adr/` 目录。Matt 格式的 ADR 没有文件头，docstrata 可以正常读取并列入清单。你可以用 domain-modeling 做设计讨论和维护术语表，由 docstrata 负责清单、提交检查和实验数据的条件。
 
 ---
 
