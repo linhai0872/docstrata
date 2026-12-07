@@ -14,53 +14,101 @@
 
 <h1 align="center">docstrata</h1>
 
-<p align="center">把代码里看不出来的决策记进仓库，让之后的每个 agent 会话都能读到。</p>
+<p align="center">代码说不出来的那一点，记下来。其余的不写。</p>
 
 ---
 
-## 它解决什么问题
+docstrata 的前两个版本，做的事情和现在相反。
 
-代码能说明项目现在是什么样，不能说明为什么是这样。上个月否决了哪个方案，某个超时为什么设成 30 秒，这些内容不在代码里。新开的 agent 会话不知道它们，所以你要重新解释，agent 也会重新提出已经被否决的方案。
+那时它帮 agent 给项目写文档：代码结构的概览、开发笔记、需求记录，一层一层往上加。当时的想法很直接，文档越全，agent 就越了解项目。
 
-把说明写成文档可以解决一部分问题，但文档会越写越多。写多了没人读，代码一改它又会过时。
+后来我回放了一个真实项目的提交历史。195 个提交里，每个工作日被改动的文档中位数是 16 份，最多的一天改了 33 份。抽查其中一天，同一条环境说明被写了三遍。文档成了每天都要维护的另一份代码。
 
-docstrata 的做法是少记，并且只记在一个地方：
+差不多同一时间，一项研究（[arXiv:2602.11988](https://arxiv.org/abs/2602.11988)）测了给 agent 写的这类文件到底有没有用。结论是：仓库概览不提高任务成功率，推理成本平均增加 20% 以上。agent 会认真照做的，是那些写明了具体要求的内容。
 
-- 能写成测试、类型或代码注释的内容，写进代码。
-- 写不进代码、改回去代价又高的决策，记成 `docs/adr/` 下的一条 ADR。一条结论一个文件，正文通常只有一段。
-- ADR 的清单自动写进 `AGENTS.md`，每个会话开始时都会读到。
-- 结论被推翻时删除旧文件。`docs/adr/` 里的每个文件都是现在有效的结论，历史由 git 保存。
+所以第三版把方向反了过来。它不再帮你写文档，它帮你少写。
 
-## 它由什么组成
+## 这个工具相信的几件事
 
-| 部分 | 作用 |
-|---|---|
-| `docstrata` 命令 | 分配编号，生成文件名和清单，检查格式，迁移旧文档时核对数据 |
-| skill | 告诉 agent 什么值得记、正文怎么写，以及读到一条旧 ADR 时怎么判断它是否还适用 |
-| Git `pre-commit` 钩子 | 每次提交前运行 `docstrata check --no-write`，有错误时提交失败 |
+### 代码能说的，让代码说
 
-`docstrata` 在项目里写这些文件：
+一条限制如果能写成测试，就写成测试。能写成类型，就写成类型。再不行，写成那一行代码旁边的注释。
 
-| 文件 | 内容 |
-|---|---|
-| `docs/adr/NNNN-<标题>.md` | 一条 ADR |
-| `AGENTS.md` 中的 docstrata 区段 | 使用说明和 ADR 清单。区段之外的内容不会被改动 |
-| `CLAUDE.md` | 一行 `@AGENTS.md`，让 Claude Code 读到同一份内容 |
-| `docs/INDEX.md`、`docs/adr/README.md` | 带链接的索引 |
-| `.docstrata/config.json` | 配置 |
+写在代码里的说明有两个好处。改代码的人一定会看到它，它也会跟着代码一起被修改。写在文档里的说明两样都做不到。
 
-## 什么会被记成 ADR
+“输出上限低于 16000 时会截断”这样一句话，应该出现在那行配置的上面，不应该出现在 `docs/` 里。
 
-先看一件事能否写进代码，能就写进代码。写不进代码的内容，同时满足下面四个条件才记：
+### 写不进代码的，大部分也不用记
 
-1. 改回去的代价高。
-2. 读代码的人会想知道原因。
-3. 当时有别的可行方案，或者结论来自实测数据和外部限制。
+代码说明不了的内容还剩下一些：为什么选了这个方案，哪个方案试过并且放弃了，某个数字是在什么条件下测出来的。
+
+这些也不用全记。docstrata 只记同时满足四个条件的：
+
+1. 改回去的代价高。明天就能改回去的决定，到时直接改。
+2. 读代码的人会想知道原因。没有人会疑惑的事，不需要解释。
+3. 当时有别的可行方案，或者结论来自实测数据和外部限制。只有一条路可走时，没有东西可记。
 4. 现在仍然有效。
 
-有一个条件不满足时不记。前三个条件来自 [Matt Pocock 的 domain-modeling skill](https://github.com/mattpocock/skills/tree/main/skills/engineering/domain-modeling)。
+少一个条件就不记，拿不准也不记。前三条来自 [Matt Pocock 的 domain-modeling](https://github.com/mattpocock/skills/tree/main/skills/engineering/domain-modeling)，第四条是 docstrata 加的。
 
-实验数据要带上日期和样本量。agent 读到一条旧 ADR 时先核对这些条件。条件没变，就引用原结论。条件变了，就建议先重新验证。
+留下来的内容记成 ADR，放在 `docs/adr/`。一条结论一个文件，正文通常只有一段。
+
+### 目录里的每个文件，都是现在有效的结论
+
+ADR 的通行格式里有一个状态字段：提议中、已采纳、已废弃、已被取代。docstrata 没有这个字段。
+
+状态要靠人或 agent 记得去改，而它们经常不记得。这个项目自己的 `docs/adr/` 曾经有 58 个文件，其中 25 个已经作废。Matt Pocock 最近也从他的格式里删掉了状态字段，起因是有人发现自己仓库里 7 条“提议中”的 ADR 有 5 条早就上线了。
+
+docstrata 的规则只有一条：文件在，就是有效。结论被推翻时，你记一条新的，旧文件由命令删除，旧编号自动指向新的那条。想看历史，去看 git。
+
+### 数据要带着测出它的条件
+
+“这个方案不行”是一句很危险的话。它通常的意思是：某一天，用某个版本，在某批样本上，这个方案不行。
+
+所以 docstrata 要求实验数据写明日期和样本量。数据没有带条件时，提交前的检查不会通过。
+
+agent 之后读到这条记录，先核对条件有没有变。条件没变，它会引用原结论，并告诉你当时为什么否决。条件变了，它会说明原结论只适用于旧条件，并建议先做一次小样本的重测。旧结论不是永久的禁令。
+
+### 能交给程序的，不交给 agent 自觉
+
+提示词里写一句“记得更新文档”，改动一多就会被忘掉。
+
+所以编号、文件名、清单、删除旧文件和提交前的检查，全部由 `docstrata` 命令完成。agent 只需要判断三件事：这件事值不值得记，正文怎么写，读到的旧结论现在还适不适用。
+
+## 用起来是什么样
+
+在项目根目录初始化一次：
+
+```bash
+docstrata init
+```
+
+之后你照常和 agent 一起工作。定下一个改回去代价很高的决策时，agent 自己记录，并在回复末尾告诉你记了什么：
+
+```bash
+docstrata record --title "会话存储用 Postgres" \
+  --sources "src/session/**" \
+  --recheck-when "引入多区域部署时" <<'EOF'
+会话存在 Postgres 里。团队已经在运维 Postgres，会话也需要在重启后保留。
+否决 Redis：没有开启持久化时，重启会丢失会话。
+EOF
+```
+
+这条记录的编号和标题会出现在 `AGENTS.md` 里。之后的每个会话，开始时都会读到这样一份清单：
+
+```markdown
+### ADR（3 条）
+
+全文在 `docs/adr/` 下，文件名以编号开头。
+
+- ADR-0001 会话存储用 Postgres · `src/session/**`
+- ADR-0002 不用 Hunter 按公司名查域名 · `src/domain.ts`
+- ADR-0003 定位框环节不换成更便宜的模型 · `src/pipeline.ts`
+```
+
+清单每行只有编号、标题和代码路径。下一次有人提出“会话要不要换成 Redis”，或者有人要修改 `src/session/` 下的文件，agent 会先打开 ADR-0001。
+
+每次提交前，Git 钩子会检查一遍：ADR 的格式对不对，数据有没有带条件，链接有没有失效，清单是不是最新的。
 
 ## 安装
 
@@ -87,44 +135,29 @@ npx skills add linhai0872/docstrata
 npm i -g https://github.com/linhai0872/docstrata/tarball/main
 ```
 
-## 使用
-
-在项目根目录初始化一次：
-
-```bash
-docstrata init
-```
-
-这条命令创建配置，把 docstrata 区段写进 `AGENTS.md`，创建或更新 `CLAUDE.md`，并安装 `pre-commit` 钩子。它可以重复运行。
-
-之后由 agent 在定下决策时记录：
-
-```bash
-docstrata record --title "会话存储用 Postgres" \
-  --sources "src/session/**" \
-  --recheck-when "引入多区域部署时" <<'EOF'
-会话存在 Postgres 里。团队已经在运维 Postgres，会话也需要在重启后保留。
-否决 Redis：没有开启持久化时，重启会丢失会话。
-EOF
-```
-
-其他命令：
+## 命令
 
 | 命令 | 作用 |
 |---|---|
-| `docstrata check` | 检查 ADR 的格式、实验数据是否带条件、失效链接、`AGENTS.md` 清单，以及 `docs/` 的目录和文件名 |
-| `docstrata index` | 重新生成索引和 `AGENTS.md` 中的 docstrata 区段 |
+| `docstrata init` | 创建配置，把说明和 ADR 清单写进 `AGENTS.md`，让 `CLAUDE.md` 引用它，安装提交钩子。可以重复运行 |
+| `docstrata record` | 记一条 ADR。加 `--supersedes <编号>` 时取代并删除旧的那条 |
+| `docstrata check` | 检查 ADR 的格式、数据是否带条件、失效链接、`AGENTS.md` 清单，以及 `docs/` 的目录和文件名 |
+| `docstrata index` | 重新生成索引和 `AGENTS.md` 中的清单 |
 | `docstrata docs` | 列出 `docs/` 下目录或文件名不符合规则的文档 |
-| `docstrata migrate` | 把旧文档拆成 ADR 并归档，归档前核对日期、数值和代码标识符没有丢失 |
+| `docstrata migrate` | 把旧文档拆成 ADR 并归档。归档前核对日期、数值和代码标识符没有丢失 |
 
-## `docs/` 的目录规则
+`docstrata` 只修改 `AGENTS.md` 中它自己生成的那一段，你手写的内容不会被改动。
 
-`docstrata check` 也检查 `docs/` 下的其他文档：
+## 顺带管一下 `docs/`
+
+除了 ADR，项目里总还有一些给人看的文档：需求、联调说明、架构图。docstrata 不管它们的内容，只管两件事：
 
 - 文档放进固定的子目录：`adr/`、`specs/`、`guides/`、`architecture/`、`knowledge/`、`archive/`。
 - 给人阅读的文档用中文文件名。
 
-被程序或其他团队按原名引用的文件可以豁免。子目录和豁免的文件名在 `.docstrata/config.json` 的 `docDirs` 和 `keepOriginalNames` 中配置。不需要这项检查时，把 `docGovernance` 设为 `false`。
+这样一份文档是什么、还有没有用，看路径就知道。被程序或其他团队按原名引用的文件可以豁免。
+
+子目录和豁免的文件名在 `.docstrata/config.json` 的 `docDirs` 和 `keepOriginalNames` 中配置。不需要这项检查时，把 `docGovernance` 设为 `false`。
 
 ## 配置
 
@@ -136,18 +169,14 @@ EOF
 | `stopHook` | `off` | Claude Code 会话结束时，是否提醒记录没有记下的决策。可选 `report` 和 `block` |
 | `docGovernance` | `true` | 是否检查 `docs/` 的目录和文件名 |
 
-## 现状
+## 致谢
 
-3.0 还是预发布版本。命令和检查有测试覆盖，但这个版本还没有在真实的开发会话里长期使用过。agent 是否会在该记录的时候主动记录，目前没有数据。
-
-## 和 Matt Pocock skills 的关系
-
-[Matt Pocock 的工程 skills](https://github.com/mattpocock/skills) 用同一个 `docs/adr/` 目录，可以和 docstrata 一起使用。docstrata 多做的是这几件事：把 ADR 清单写进 `AGENTS.md`，推翻结论时由命令删除旧文件，以及在提交前检查。
+记录条件和“推翻时删除旧文件”的做法来自 [Matt Pocock 的工程 skills](https://github.com/mattpocock/skills)。docstrata 用同一个 `docs/adr/` 目录，可以和它们一起使用。
 
 ## 更多文档
 
 | 文档 | 内容 |
 |---|---|
-| [docs/prd.md](docs/prd.md) | 定位、原则、功能范围和 Roadmap |
+| [docs/prd.md](docs/prd.md) | 定位、原则和功能范围 |
 | [skills/docstrata/SKILL.md](skills/docstrata/SKILL.md) | agent 读到的完整说明 |
 | [docs/adr/](docs/adr/README.md) | 这个项目自己的 ADR |
