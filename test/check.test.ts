@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { Repo } from './helpers.ts';
 
@@ -177,4 +178,24 @@ test('pre-commit 钩子在没有初始化 docstrata 的分支上不拦截提交'
   repo.git('add', '-A');
   const r = repo.gitRun('commit', '-m', 'no docstrata here');
   assert.equal(r.code, 0, r.stderr);
+});
+
+test('pre-commit 钩子在 PATH 中找不到 docstrata 时，改用 init 时记录的路径运行检查', () => {
+  const repo = new Repo();
+  repo.git('add', '-A');
+  repo.git('commit', '-q', '-m', 'docstrata init');
+  // 只装了 Claude Code 插件时，终端里没有 docstrata 命令；模拟这种环境。
+  const env = { ...process.env, PATH: '/usr/bin:/bin' };
+  const commit = (msg: string) => spawnSync('git', ['commit', '-q', '-m', msg], { cwd: repo.root, encoding: 'utf8', env });
+  repo.write('docs/notes/x.md', '# 散放的笔记\n');
+  repo.git('add', '-A');
+  const blocked = commit('bad');
+  assert.notEqual(blocked.status, 0, '找不到命令时也应当运行检查并拦住违规提交');
+  assert.match(blocked.stderr, /doc-dir/);
+  repo.git('rm', '-q', '--cached', 'docs/notes/x.md');
+  unlinkSync(join(repo.root, 'docs/notes/x.md'));
+  repo.write('a.txt', 'a\n');
+  repo.git('add', 'a.txt');
+  const ok = commit('ok');
+  assert.equal(ok.status, 0, ok.stderr);
 });

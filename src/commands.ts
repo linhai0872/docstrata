@@ -32,17 +32,32 @@ const HOOK_BEGIN = '# docstrata:begin';
 const HOOK_END = '# docstrata:end';
 // 钩子存放在 .git/hooks，所有分支和 worktree 共用，所以只在当前检出的内容初始化过 docstrata 时才检查。
 // 这里用 if 包住而不是提前 exit，因为这段代码会插在已有钩子的前面，提前退出会跳过原有的钩子逻辑。
-const HOOK_SNIPPET = [
-  HOOK_BEGIN,
-  `if [ -f ${CONFIG_FILE} ]; then`,
-  '  if ! command -v docstrata >/dev/null 2>&1; then',
-  '    echo "docstrata: 未在 PATH 中找到 docstrata，请安装后再提交（或临时用 git commit --no-verify）" >&2',
-  '    exit 1',
-  '  fi',
-  '  DOCSTRATA_OUT=$(docstrata check --no-write 2>&1) || { printf \'%s\\n\' "$DOCSTRATA_OUT" >&2; exit 1; }',
-  'fi',
-  HOOK_END,
-].join('\n');
+// PATH 中没有 docstrata 时（例如只装了 Claude Code 插件），改用 init 时记录的 node 与 CLI 路径。
+// 记录的路径失效时（插件升级或卸载），提示重新运行 docstrata init。
+function hookSnippet(): string {
+  const node = shellQuote(process.execPath);
+  const cli = shellQuote(realpathSync(process.argv[1] ?? ''));
+  return [
+    HOOK_BEGIN,
+    `if [ -f ${CONFIG_FILE} ]; then`,
+    '  if command -v docstrata >/dev/null 2>&1; then',
+    '    set -- docstrata',
+    `  elif [ -x ${node} ] && [ -f ${cli} ]; then`,
+    `    set -- ${node} ${cli}`,
+    '  else',
+    '    echo "docstrata: 找不到 docstrata 命令。安装后在项目根目录重新运行 docstrata init（或临时用 git commit --no-verify）" >&2',
+    '    exit 1',
+    '  fi',
+    '  DOCSTRATA_OUT=$("$@" check --no-write 2>&1) || { printf \'%s\\n\' "$DOCSTRATA_OUT" >&2; exit 1; }',
+    'fi',
+    HOOK_END,
+  ].join('\n');
+}
+
+// 用单引号包住路径，路径里的单引号写成 '\''。
+function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
 
 const SHELL_SHEBANG_RE = /^#!\s*(?:\/usr\/bin\/env\s+(?:-S\s+)?(?:sh|bash|zsh|dash)|(?:\/[\w.-]+)*\/(?:sh|bash|zsh|dash))(?:\s|$)/;
 
@@ -273,6 +288,7 @@ function ensureClaudeBridge(root: string): string | null {
 }
 
 function installPreCommitHook(root: string): string | null {
+  const HOOK_SNIPPET = hookSnippet();
   if (!isGitRepo(root)) return null;
   const hooksCfg = gitHooksPathConfig(root);
   if (hooksCfg === '/dev/null') {

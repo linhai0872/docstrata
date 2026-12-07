@@ -20,7 +20,7 @@ The usual way to prepare project docs for a coding agent is to write as much as 
 
 docstrata takes the opposite approach. What can go in the code goes in the code. Only a decision that is costly to reverse, and that code cannot express, becomes an ADR. A program makes sure that each ADR is read and is still in effect.
 
-docstrata does only this one job and is not tied to any workflow. You can use it on its own, or together with Matt Pocock's skills.
+docstrata is a minimal, project-level context engine. It does only this one job, is not tied to any workflow, and works with Claude Code, Cursor, Antigravity, Pi, and Grok Build. You can use it on its own, or together with Matt Pocock's skills.
 
 ```
 A decision is made
@@ -46,26 +46,32 @@ A decision is made
 
 ## Quick start
 
-docstrata requires Node.js 18 or later.
+docstrata requires Node.js 18 or later. It has two parts: the `docstrata` command, and a skill that tells the agent how to use it.
 
-**Claude Code**
+**Install**
+
+```bash
+npm i -g https://github.com/linhai0872/docstrata/tarball/main
+npx skills add linhai0872/docstrata -g -a claude-code -a cursor -a antigravity -a pi -a grok
+```
+
+The first command installs `docstrata`. The second installs the skill into these five agents. Remove the `-a` flags for agents you do not use. If you omit every `-a`, `npx skills` detects the agents on your machine.
+
+| Agent | Skill location | Project instructions file |
+|---|---|---|
+| Claude Code | `~/.claude/skills/` | `CLAUDE.md` (`docstrata init` makes it refer to `AGENTS.md`) |
+| Cursor | `~/.agents/skills/` | `AGENTS.md` |
+| Antigravity | `~/.gemini/config/skills/` | `AGENTS.md` |
+| Pi | `~/.agents/skills/` | `AGENTS.md` |
+| Grok Build | `~/.grok/skills/` | `AGENTS.md` |
+
+**Claude Code plugin (optional)**
 
 ```
 /plugin install docstrata --marketplace linhai0872/docstrata
 ```
 
-```bash
-npm i -g https://github.com/linhai0872/docstrata/tarball/main
-```
-
-Run both commands. The plugin provides the skill. The commit hook runs in your shell, and it needs the `docstrata` command that the second command installs. On Claude Code versions before 2.1.275, install the plugin in two steps: `/plugin marketplace add linhai0872/docstrata`, then `/plugin install docstrata@docstrata`.
-
-**Other agents**
-
-```bash
-npx skills add linhai0872/docstrata
-npm i -g https://github.com/linhai0872/docstrata/tarball/main
-```
+The plugin updates the skill automatically, and it adds an optional end-of-session reminder, which is off by default. If you install only the plugin, `docstrata init` writes the path of the plugin's command into the commit hook. After the plugin updates, run `docstrata init` again.
 
 **Enable it in a project**
 

@@ -1310,17 +1310,28 @@ var TITLE_MAX = 30;
 var REF_LIST_MAX = 30;
 var HOOK_BEGIN = "# docstrata:begin";
 var HOOK_END = "# docstrata:end";
-var HOOK_SNIPPET = [
-  HOOK_BEGIN,
-  `if [ -f ${CONFIG_FILE} ]; then`,
-  "  if ! command -v docstrata >/dev/null 2>&1; then",
-  '    echo "docstrata: \u672A\u5728 PATH \u4E2D\u627E\u5230 docstrata\uFF0C\u8BF7\u5B89\u88C5\u540E\u518D\u63D0\u4EA4\uFF08\u6216\u4E34\u65F6\u7528 git commit --no-verify\uFF09" >&2',
-  "    exit 1",
-  "  fi",
-  `  DOCSTRATA_OUT=$(docstrata check --no-write 2>&1) || { printf '%s\\n' "$DOCSTRATA_OUT" >&2; exit 1; }`,
-  "fi",
-  HOOK_END
-].join("\n");
+function hookSnippet() {
+  const node = shellQuote(process.execPath);
+  const cli = shellQuote(realpathSync2(process.argv[1] ?? ""));
+  return [
+    HOOK_BEGIN,
+    `if [ -f ${CONFIG_FILE} ]; then`,
+    "  if command -v docstrata >/dev/null 2>&1; then",
+    "    set -- docstrata",
+    `  elif [ -x ${node} ] && [ -f ${cli} ]; then`,
+    `    set -- ${node} ${cli}`,
+    "  else",
+    '    echo "docstrata: \u627E\u4E0D\u5230 docstrata \u547D\u4EE4\u3002\u5B89\u88C5\u540E\u5728\u9879\u76EE\u6839\u76EE\u5F55\u91CD\u65B0\u8FD0\u884C docstrata init\uFF08\u6216\u4E34\u65F6\u7528 git commit --no-verify\uFF09" >&2',
+    "    exit 1",
+    "  fi",
+    `  DOCSTRATA_OUT=$("$@" check --no-write 2>&1) || { printf '%s\\n' "$DOCSTRATA_OUT" >&2; exit 1; }`,
+    "fi",
+    HOOK_END
+  ].join("\n");
+}
+function shellQuote(value) {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
 var SHELL_SHEBANG_RE = /^#!\s*(?:\/usr\/bin\/env\s+(?:-S\s+)?(?:sh|bash|zsh|dash)|(?:\/[\w.-]+)*\/(?:sh|bash|zsh|dash))(?:\s|$)/;
 function today() {
   const d = /* @__PURE__ */ new Date();
@@ -1509,6 +1520,7 @@ function ensureClaudeBridge(root) {
   return "\u5DF2\u66F4\u65B0 CLAUDE.md\uFF08\u8FFD\u52A0 @AGENTS.md \u5F15\u7528\uFF09";
 }
 function installPreCommitHook(root) {
+  const HOOK_SNIPPET = hookSnippet();
   if (!isGitRepo(root)) return null;
   const hooksCfg = gitHooksPathConfig(root);
   if (hooksCfg === "/dev/null") {

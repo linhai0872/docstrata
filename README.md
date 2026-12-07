@@ -20,7 +20,7 @@
 
 docstrata 反其道而行：能写进代码的写进代码，只有改回去代价高、代码又无法表达的决策，才记成 ADR。每条 ADR 是否被读到、是否仍然有效，由程序保证。
 
-docstrata 只做这一件事，不绑定任何工作流。它可以单独使用，也可以与 Matt Pocock 的 skills 一起使用。
+docstrata 是一个极简的项目级 context engine：只做这一件事，不绑定任何工作流，支持 Claude Code、Cursor、Antigravity、Pi 和 Grok Build。它可以单独使用，也可以与 Matt Pocock 的 skills 一起使用。
 
 ```
 定下一个决策
@@ -44,26 +44,32 @@ docstrata 只做这一件事，不绑定任何工作流。它可以单独使用�
 
 ## 快速开始
 
-需要 Node.js 18 或更高版本。
+需要 Node.js 18 或更高版本。docstrata 由两部分组成：`docstrata` 命令，以及告诉 agent 如何使用它的 skill。
 
-**Claude Code**
+**一键安装**
+
+```bash
+npm i -g https://github.com/linhai0872/docstrata/tarball/main
+npx skills add linhai0872/docstrata -g -a claude-code -a cursor -a antigravity -a pi -a grok
+```
+
+第一条安装 `docstrata` 命令，第二条把 skill 装进这五个 agent。只用其中几个时，删掉多余的 `-a`。省略全部 `-a` 时，`npx skills` 会自动检测本机装了哪些 agent。
+
+| Agent | skill 安装位置 | 读取的项目说明文件 |
+|---|---|---|
+| Claude Code | `~/.claude/skills/` | `CLAUDE.md`（`docstrata init` 让它引用 `AGENTS.md`） |
+| Cursor | `~/.agents/skills/` | `AGENTS.md` |
+| Antigravity | `~/.gemini/config/skills/` | `AGENTS.md` |
+| Pi | `~/.agents/skills/` | `AGENTS.md` |
+| Grok Build | `~/.grok/skills/` | `AGENTS.md` |
+
+**Claude Code 插件（可选）**
 
 ```
 /plugin install docstrata --marketplace linhai0872/docstrata
 ```
 
-```bash
-npm i -g https://github.com/linhai0872/docstrata/tarball/main
-```
-
-两条都要运行。插件提供 skill。提交钩子在终端环境里运行，它需要第二条命令安装的 `docstrata`。Claude Code 2.1.275 之前的版本，插件分两步安装：先 `/plugin marketplace add linhai0872/docstrata`，再 `/plugin install docstrata@docstrata`。
-
-**其他 agent**
-
-```bash
-npx skills add linhai0872/docstrata
-npm i -g https://github.com/linhai0872/docstrata/tarball/main
-```
+插件会自动更新 skill，并提供可选的会话结束提醒（默认关闭）。只装插件时，`docstrata init` 会把插件中命令的路径写进提交钩子；插件升级后，重新运行一次 `docstrata init`。
 
 **在项目中启用**
 
@@ -221,7 +227,7 @@ docstrata 的记录条件和“推翻即删除”的做法，来自 Matt Pocock 
 | 规则由谁执行 | agent 按文字要求执行 | 命令完成编号、清单和删除，提交钩子检查遗漏 |
 | 实验数据 | 不作专门要求 | 必须写明日期和样本量，读取时先核对条件 |
 | 其他功能 | 术语表 `GLOSSARY.md` | `docs/` 目录与文件名检查 |
-| 安装 | 只有 Markdown 文件，任何 agent 可直接使用 | 需要 Node.js 18 和 `docstrata` 命令 |
+| 安装 | 只有 Markdown 文件，任何 agent 可直接使用 | 需要 Node.js 18 和 `docstrata` 命令，再用 `npx skills` 装 skill |
 | 依赖 | 需要先运行 `setup-matt-pocock-skills`，记录由其他 skill 触发 | 独立使用，不依赖其他 skill |
 
 **适合 domain-modeling 的情况：** 你已经在用 Matt 的整套 skills，习惯先讨论设计再动手，并希望每条 ADR 都经过你确认。
