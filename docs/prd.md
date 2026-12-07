@@ -34,7 +34,7 @@ docstrata 首先服务于作者本人的工作流（ADR-0058），支持 Claude 
 - **清单与索引生成。** `AGENTS.md` 中的 docstrata 区段列出每条 ADR 的编号、标题与代码路径；ADR 超过 30 条时，改为按代码位置列出编号。`docs/INDEX.md` 与 `docs/adr/README.md` 同样由命令行工具生成。
 - **提交前检查。** `docstrata check` 检查 ADR 格式、实验数据条件、失效链接、`AGENTS.md` 清单的同步状态，以及 `docs/` 的目录与文件名。
 - **`docs/` 整理。** 文档按用途存放于 `adr/`、`specs/`、`guides/`、`architecture/`、`knowledge/` 与 `archive/`，面向人阅读的文档使用中文文件名。`docstrata docs` 列出不合规的文档；移动与重命名由 agent 按 skill 流程执行，每项操作均需用户确认。
-- **旧文档迁移。** `docstrata migrate` 生成台账，登记旧文档每一部分的去向，归档前核对日期、数值与代码标识符无遗漏。迁移完成后可由未参与迁移的子代理进行验收。
+- **旧文档迁移。** `docstrata migrate` 生成台账，登记旧文档每一部分的去向，归档前核对日期、数值与代码标识符无遗漏。迁移完成后可由未参与迁移的子代理验收。
 - **ADR 合并与删除。** ADR 重复、失效或不满足记录条件时，由 agent 按 skill 流程合并或删除，仅在用户要求时执行。
 
 ## 原则
