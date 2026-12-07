@@ -19,6 +19,8 @@ const VAGUE_VERB_RE = /(进行|加以|予以)(?=[\u4e00-\u9fff])/;
 const SENTENCE_MAX = 90;
 const GENERATED_BEGIN = '<!-- docstrata:begin';
 const GENERATED_END = '<!-- docstrata:end';
+// 以“附录”开头的小节用来存放原始数据和对照表，不计入正文长度；它之后的内容都算附录。
+const APPENDIX_RE = /^#{2,}\s*附录/;
 
 export interface LintOptions {
   maxLines?: number;
@@ -39,6 +41,7 @@ export function lintProse(file: string, text: string, opts: LintOptions = {}): I
   let inFence = false;
   let inGenerated = false;
   let contentLines = 0;
+  let inAppendix = false;
   const warn = (i: number, rule: string, message: string) =>
     issues.push({ level: 'warning', file, line: i + 1 + offset, rule, message });
 
@@ -53,7 +56,8 @@ export function lintProse(file: string, text: string, opts: LintOptions = {}): I
       return;
     }
     if (inFence || inGenerated || !raw.trim()) return;
-    contentLines++;
+    if (APPENDIX_RE.test(raw)) inAppendix = true;
+    if (!inAppendix) contentLines++;
     const line = cleanLine(raw);
 
     for (const m of line.matchAll(LABEL_RE)) {
@@ -84,7 +88,7 @@ export function lintProse(file: string, text: string, opts: LintOptions = {}): I
       level: 'warning',
       file,
       rule: 'length',
-      message: `正文 ${contentLines} 行，超过 ${opts.maxLines} 行上限：拆分，或把细节移到代码注释和 sources`,
+      message: `正文 ${contentLines} 行，超过 ${opts.maxLines} 行上限：只留结论和理由，原始数据和对照表移到文末的“## 附录”一节`,
     });
   }
   return issues;

@@ -27,6 +27,9 @@ test('AGENTS.md 清单每行只有编号、标题和代码路径，不带链接�
   assert.doesNotMatch(agents, /\]\(docs\/adr\//);
   assert.doesNotMatch(agents, /INDEX\.md/);
   assert.match(agents, /`docs\/adr\/`/);
+  // 每个会话都会读到入口，所以记录的门槛写在这里，而不是只写在 skill 里。
+  assert.match(agents, /能就写进代码/);
+  assert.match(agents, /改回去的代价高/);
 });
 
 test('文件名保留大小写，去掉空格和标点，只在英文词之间保留横杠', () => {

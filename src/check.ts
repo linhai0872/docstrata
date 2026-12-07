@@ -8,7 +8,7 @@ import { lintProse, type Issue } from './lint.ts';
 import { brokenLinks } from './refs.ts';
 
 // 条目正文行数上限：决策兼容 Matt ADR 的"一段话"风格。
-const MAX_LINES = 40;
+const MAX_LINES = 20;
 // 实测断言词与条件锚点：实测类结论须在同段给出测试日期/样本量，或写明 recheck-when。
 const EMPIRICAL_CLAIM_RE = /实测|压测|基准测试|基准对比|命中率|准确率|召回率/;
 const CONDITION_ANCHOR_RE =

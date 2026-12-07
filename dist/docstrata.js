@@ -551,7 +551,7 @@ function renderAgentsBlock(entries, config) {
   const out = [
     "## \u9879\u76EE\u4E0A\u4E0B\u6587\uFF08docstrata\uFF09",
     "",
-    "- \u786E\u5B9A\u4E86\u65B9\u6848\u53D6\u820D\u3001\u6D4B\u51FA\u5173\u952E\u6570\u636E\uFF0C\u6216\u9047\u5230\u4EE3\u7801\u91CC\u770B\u4E0D\u51FA\u6765\u7684\u5916\u90E8\u9650\u5236\u548C\u5751\u65F6\uFF0C\u5F53\u573A\u8FD0\u884C `docstrata record` \u5199\u8FDB `docs/adr/`\uFF08\u5199\u6CD5\u89C1 `docstrata` skill\uFF09\uFF0C\u5E76\u5728\u6536\u5C3E\u65F6\u7528\u4E00\u53E5\u8BDD\u544A\u8BC9\u7528\u6237\u8BB0\u4E86\u4EC0\u4E48\u3002",
+    "- \u5B9A\u4E0B\u4E86\u65B9\u6848\u53D6\u820D\u3001\u6D4B\u51FA\u4E86\u5173\u952E\u6570\u636E\uFF0C\u6216\u53D1\u73B0\u4E86\u5916\u90E8\u9650\u5236\u65F6\uFF0C\u5148\u770B\u5B83\u80FD\u5426\u5199\u6210\u6D4B\u8BD5\u3001\u7C7B\u578B\u6216\u4EE3\u7801\u65C1\u7684\u6CE8\u91CA\uFF0C\u80FD\u5C31\u5199\u8FDB\u4EE3\u7801\u3002\u5199\u4E0D\u8FDB\u4EE3\u7801\uFF0C\u5E76\u4E14\u540C\u65F6\u6EE1\u8DB3\u4EE5\u4E0B\u4E09\u70B9\u65F6\uFF0C\u624D\u8FD0\u884C `docstrata record` \u8BB0\u6210 ADR\uFF08\u5199\u6CD5\u89C1 `docstrata` skill\uFF09\uFF1A\u4EE5\u540E\u6539\u56DE\u53BB\u7684\u4EE3\u4EF7\u9AD8\uFF1B\u8BFB\u4EE3\u7801\u7684\u4EBA\u4F1A\u60F3\u77E5\u9053\u4E3A\u4EC0\u4E48\u8FD9\u6837\u505A\uFF1B\u5F53\u65F6\u6709\u522B\u7684\u53EF\u884C\u65B9\u6848\uFF0C\u6216\u8005\u7ED3\u8BBA\u6765\u81EA\u5B9E\u6D4B\u6570\u636E\u548C\u5916\u90E8\u9650\u5236\u3002\u8BB0\u5B8C\u5728\u6536\u5C3E\u65F6\u7528\u4E00\u53E5\u8BDD\u544A\u8BC9\u7528\u6237\u8BB0\u4E86\u4EC0\u4E48\u3002",
     "- \u89E6\u53CA\u4E0B\u65B9\u5217\u51FA\u7684\u7ED3\u8BBA\u6216\u6539\u52A8\u5BF9\u5E94\u4EE3\u7801\u8DEF\u5F84\u524D\uFF0C\u5148\u6253\u5F00\u90A3\u6761 ADR \u6838\u5BF9\u5F53\u65F6\u7684\u6D4B\u8BD5\u6761\u4EF6\u3002\u6761\u4EF6\u6CA1\u53D8\u5C31\u6309\u65E2\u6709\u7ED3\u8BBA\u529D\u963B\u91CD\u63D0\uFF1B\u6761\u4EF6\u53D8\u4E86\u5C31\u8BF4\u660E\u539F\u7ED3\u8BBA\u6D4B\u4E8E\u65E7\u6761\u4EF6\uFF0C\u5EFA\u8BAE\u5148\u505A\u5C0F\u6837\u672C\u91CD\u6D4B\uFF1B\u7ED3\u8BBA\u88AB\u63A8\u7FFB\u65F6\u7528 `--supersedes` \u66F4\u65B0\u3002",
     `- \`docs/\` \u4E0B\u7684\u6587\u6863\u6309\u7528\u9014\u653E\u8FDB\u56FA\u5B9A\u5B50\u76EE\u5F55\uFF08${config.docDirs.map((d) => `\`${d}/\``).join("\u3001")}\uFF09\uFF0C\u7531\u4EBA\u9605\u8BFB\u7684\u6587\u6863\u4F7F\u7528\u4E2D\u6587\u6587\u4EF6\u540D\uFF0C\u7A0B\u5E8F\u6216\u8DE8\u56E2\u961F\u6309\u539F\u540D\u5F15\u7528\u7684\u6587\u4EF6\u9664\u5916\uFF1B\u63D0\u4EA4\u524D\u5148\u901A\u8FC7 \`docstrata check\`\u3002`,
     ""
@@ -614,6 +614,7 @@ var VAGUE_VERB_RE = /(进行|加以|予以)(?=[\u4e00-\u9fff])/;
 var SENTENCE_MAX = 90;
 var GENERATED_BEGIN = "<!-- docstrata:begin";
 var GENERATED_END = "<!-- docstrata:end";
+var APPENDIX_RE = /^#{2,}\s*附录/;
 function cleanLine(line) {
   return line.replace(/`[^`]*`/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, "");
 }
@@ -624,6 +625,7 @@ function lintProse(file, text, opts = {}) {
   let inFence = false;
   let inGenerated = false;
   let contentLines = 0;
+  let inAppendix = false;
   const warn = (i, rule, message) => issues.push({ level: "warning", file, line: i + 1 + offset, rule, message });
   lines.forEach((raw, i) => {
     if (/^\s*(```|~~~)/.test(raw)) {
@@ -636,7 +638,8 @@ function lintProse(file, text, opts = {}) {
       return;
     }
     if (inFence || inGenerated || !raw.trim()) return;
-    contentLines++;
+    if (APPENDIX_RE.test(raw)) inAppendix = true;
+    if (!inAppendix) contentLines++;
     const line = cleanLine(raw);
     for (const m of line.matchAll(LABEL_RE)) {
       const name = m[1];
@@ -665,7 +668,7 @@ function lintProse(file, text, opts = {}) {
       level: "warning",
       file,
       rule: "length",
-      message: `\u6B63\u6587 ${contentLines} \u884C\uFF0C\u8D85\u8FC7 ${opts.maxLines} \u884C\u4E0A\u9650\uFF1A\u62C6\u5206\uFF0C\u6216\u628A\u7EC6\u8282\u79FB\u5230\u4EE3\u7801\u6CE8\u91CA\u548C sources`
+      message: `\u6B63\u6587 ${contentLines} \u884C\uFF0C\u8D85\u8FC7 ${opts.maxLines} \u884C\u4E0A\u9650\uFF1A\u53EA\u7559\u7ED3\u8BBA\u548C\u7406\u7531\uFF0C\u539F\u59CB\u6570\u636E\u548C\u5BF9\u7167\u8868\u79FB\u5230\u6587\u672B\u7684\u201C## \u9644\u5F55\u201D\u4E00\u8282`
     });
   }
   return issues;
@@ -777,7 +780,7 @@ function referencesTo(root, target, exclude = []) {
 }
 
 // src/check.ts
-var MAX_LINES = 40;
+var MAX_LINES = 20;
 var EMPIRICAL_CLAIM_RE = /实测|压测|基准测试|基准对比|命中率|准确率|召回率/;
 var CONDITION_ANCHOR_RE = /(?<![0-9])20\d{2}\s*[-年/.]|(?<![A-Za-z0-9_])\d+(?:\.\d+)?\s*(?:家|条|个|次|篇|份|样本|并发|QPS|ms\b)|(?<![A-Za-z0-9_./-])\d+\s*\/\s*\d+(?![A-Za-z0-9_./-])/i;
 function stripFences(text) {

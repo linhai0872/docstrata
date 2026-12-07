@@ -49,8 +49,13 @@ test('写作 lint：含"等"的词不误报开放列举；行号对应文件实�
   assert.equal(lines[warnings[0].line - 1], '支持 A、B 等。');
 });
 
-test('写作 lint：正文超过 40 行给出 length 提示', () => {
-  const repo = new Repo();
-  repo.record('G', Array.from({ length: 45 }, (_, i) => `第 ${i} 行。`).join('\n'));
-  assert.ok(rules(repo).includes('length'));
+test('写作 lint：正文超过 20 行给出 length 提示，附录一节不计入', () => {
+  const body = (n: number) => Array.from({ length: n }, (_, i) => `第 ${i} 行。`).join('\n');
+  const long = new Repo();
+  long.record('G', body(25));
+  assert.ok(rules(long).includes('length'));
+
+  const withAppendix = new Repo();
+  withAppendix.record('H', `${body(10)}\n\n## 附录：原始数据\n\n${body(30)}`);
+  assert.ok(!rules(withAppendix).includes('length'));
 });
